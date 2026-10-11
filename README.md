@@ -28,4 +28,9 @@ export CODE_AGENT_MODEL=qwen-plus
 
 记忆以会话为范围保存到 `.homework1/memory.json`，只记录问题数量摘要，不保存源码。Agent 不执行用户提供的 Python 代码。
 
-详细设计见 `docs/homework1-design.md`。聚焦测试位于 `backend/tests/unit/test_homework1_code_agent.py`。
+## 作业提交物
+
+- 源代码：`backend/app/code_agent/`、`scripts/homework1_code_agent.py`
+- 设计文档：[`docs/homework1-design.md`](docs/homework1-design.md)
+- 演示视频：[`demo-video.mov`](demo-video.mov)
+- 测试：`backend/tests/unit/test_homework1_code_agent.py`
