@@ -2,32 +2,9 @@
 
 [![CI](https://github.com/uly609/homework1-code-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/uly609/homework1-code-agent/actions/workflows/ci.yml)
 
-在编辑器里修改源码并重新检查，逐条查看新增、仍存在和未再检出的问题。点击问题卡片可定位源码。底层通过受控工具注册表（`read_source`、`analyze_python`、`search_source`、`find_symbol`）完成工具调用与 AST 静态检查，支持本地离线运行、本机 Codex CLI 或兼容 OpenAI Chat Completions 的在线模型；输入非法或模型异常时自动降级并保留静态审查结果。
+在编辑器里修改 Python 源码并重新检查，逐条对比新增、仍存在和已消除的问题，点击卡片直接定位行号。默认跑本地 AST 静态检查与工具调用（`read_source`、`analyze_python`、`search_source`、`find_symbol`），也支持通过本机 Codex CLI 或 OpenAI 兼容接口做多轮推理与追问。
 
-[设计与验证](docs/homework1-design.md) · [踩坑与实测复盘](docs/eval-notes.md) · [复查演示（23s）](demo-recheck.mp4) · [真实模型追问演示（24s）](demo-followup.mp4)
-
-![CodeLens 本机 Web 审查界面](docs/images/webui-review.png)
-
-## 架构与核心能力
-
-```mermaid
-flowchart LR
-    A[单文件 / 多文件 / Git Diff 输入] --> B[Pydantic 校验]
-    B --> C[ToolRegistry 受控工具调用]
-    C --> C1[read_source & analyze_python]
-    C --> C2[search_source & find_symbol]
-    C1 & C2 --> D{在线模型 / Codex CLI?}
-    D -- 是 --> E[多轮工具推理 + 审查追问]
-    D -- 否/异常 --> F[离线静态结果降级]
-    E & F --> G[复查指纹对比 + 12 次趋势 + 误报标记]
-```
-
-| 维度 | 实现说明 | 验证方式 |
-| :--- | :--- | :--- |
-| **静态规则（AST）** | `PY001`–`PY007`（语法错误、裸 `except`、可变默认参数、`eval`、零除数、非空元组 `assert`、字面量 `is` 比较） | `pytest`（79 项全过） |
-| **修改复查闭环** | 按 AST 结构指纹匹配问题，区分新增/仍存在/未再检出，记录最近 12 次趋势并支持误报标记与撤销 | Web 端实机 + `test_recheck.py` |
-| **跨文件与目录扫描** | 网页支持 2–8 文件跨文件同名定义查证；CLI 支持 `--dir` 目录扫描、`--git-diff` 增量审查、`--find-symbol` | `test_workspace.py` / `test_project_review.py` |
-| **真实模型与追问** | 支持本机 Codex CLI 与 OpenAI 兼容 API；最多 4 轮工具调用，网页支持最近 3 轮追问 | `test_cli_provider.py` + `demo-followup.mp4` |
+![CodeLens 本机界面](docs/images/webui-review.png)
 
 ## 快速运行
 
