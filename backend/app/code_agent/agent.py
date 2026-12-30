@@ -35,7 +35,9 @@ class CodeReviewAgent:
         self.provider = provider or build_provider()
         self.memory = memory or ConversationMemory(Path(".homework1/memory.json"))
 
-    async def run(self, request: CodeAgentRequest) -> CodeAgentResponse:
+    async def run(
+        self, request: CodeAgentRequest, *, source_path: str | None = None
+    ) -> CodeAgentResponse:
         trace: list[TraceEvent] = []
         results: list[ToolResult] = []
         degraded: list[str] = []
@@ -79,6 +81,9 @@ class CodeReviewAgent:
                             history,
                             observations,
                             step == self.MAX_ROUNDS,
+                            source_path
+                            if "find_symbol" in self.registry.names
+                            else None,
                         )
                     )
                     log("model_replied", provider=reply.provider, step=step)
@@ -90,18 +95,25 @@ class CodeReviewAgent:
                         answer = final.strip()
                         break
                     query = action.get("query")
+                    tool = action.get("tool")
                     if (
-                        action.get("tool") != "search_source"
+                        tool not in ("search_source", "find_symbol")
+                        or tool not in self.registry.names
+                        or (tool == "find_symbol" and source_path is None)
                         or step == self.MAX_ROUNDS
                         or not isinstance(query, str)
                         or not 1 <= len(query.strip()) <= 100
-                        or any(o["query"] == query for o in observations)
+                        or any(
+                            o["query"] == query and o["tool"] == tool
+                            for o in observations
+                        )
                     ):
                         raise ValueError
                     observations.append(
                         {
+                            "tool": tool,
                             "query": query,
-                            "result": execute("search_source", query=query),
+                            "result": execute(tool, query=query),
                         }
                     )
                 except (
@@ -156,6 +168,7 @@ class CodeReviewAgent:
         history: list[str],
         observations: list[dict],
         last: bool,
+        source_path: str | None = None,
     ) -> str:
         task = {
             "review": "排查静态规则遗漏的逻辑错误，指出行号、触发条件和修复办法",
@@ -173,12 +186,17 @@ class CodeReviewAgent:
         )
         if not last:
             instruction += '需要定位引用时可改为返回 {"tool":"search_source","query":"字面子串"}，不要重复。'
+        if source_path:
+            instruction += "只报告当前文件相关问题，引用文件名和行号。跨文件同名结果是候选证据，不能推断必然调用。"
+            if not last:
+                instruction += '若结论依赖其他文件的函数或调用方，先返回 {"tool":"find_symbol","query":"单个标识符"} 查询本次扫描范围内的定义、导入和调用。'
         return (
             instruction
             + "\n"
             + json.dumps(
                 {
                     "source": request.code,
+                    **({"file": source_path} if source_path else {}),
                     **(
                         {"follow_up": request.follow_up.model_dump()}
                         if request.follow_up

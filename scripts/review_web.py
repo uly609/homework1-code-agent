@@ -2,11 +2,13 @@
 
 import argparse
 import asyncio
+import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from app.code_agent import CodeAgentRequest, CodeReviewAgent
 from app.code_agent.memory import ConversationMemory
+from app.code_agent.project_review import ProjectReview, review_buffers
 from app.code_agent.provider import (
     CodexCLIProvider,
     FakeCodeAgentProvider,
@@ -45,7 +47,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         host = f"127.0.0.1:{self.server.server_port}"
         if (
-            self.path != "/review"
+            self.path not in {"/review", "/project"}
             or self.headers.get("Host") != host
             or self.headers.get("Origin") != "http://" + host
             or self.headers.get_content_type() != "application/json"
@@ -53,9 +55,14 @@ class ReviewHandler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 650000:
+            if not 0 < size <= 1400000:
                 return self.send_error(413)
-            req = CodeAgentRequest.model_validate_json(self.rfile.read(size))
+            raw = self.rfile.read(size)
+            if self.path == "/project":
+                project = ProjectReview.model_validate_json(raw)
+                data = asyncio.run(review_buffers(project))
+                return self.send_body(json.dumps(data, ensure_ascii=False).encode())
+            req = CodeAgentRequest.model_validate_json(raw)
             result = asyncio.run(CodeReviewAgent(memory=ConversationMemory()).run(req))
             self.send_body(result.model_dump_json().encode())
         except (ValueError, ValidationError, RuntimeError):

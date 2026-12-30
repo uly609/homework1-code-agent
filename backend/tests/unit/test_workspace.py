@@ -1,12 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-
 from app.code_agent.workspace import (
     find_symbol_references,
     git_changed_python_files,
@@ -65,8 +65,7 @@ async def test_review_workspace_aggregates_multi_file_issues(tmp_path: Path) -> 
     assert summary["severity_counts"]["warning"] == 2
 
 
-@pytest.mark.asyncio
-async def test_git_diff_mode_only_scans_modified_files(tmp_path: Path) -> None:
+def test_git_diff_mode_only_scans_modified_files(tmp_path: Path) -> None:
     proj = _make_sample_project(tmp_path)
     subprocess.run(["git", "init"], cwd=proj, check=True, capture_output=True)
     subprocess.run(["git", "config", "user.name", "Tester"], cwd=proj, check=True)
@@ -82,7 +81,7 @@ async def test_git_diff_mode_only_scans_modified_files(tmp_path: Path) -> None:
     changed = git_changed_python_files(proj)
     assert [str(p.relative_to(proj)) for p in changed] == ["pkg/calc.py"]
 
-    summary = await review_workspace(proj, git_diff_only=True)
+    summary = asyncio.run(review_workspace(proj, git_diff_only=True))
     assert summary["mode"] == "git_diff"
     assert summary["files_scanned"] == 1
     assert summary["files"][0]["file"] == "pkg/calc.py"

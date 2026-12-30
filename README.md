@@ -1,6 +1,29 @@
 # CodeLens · Python 代码审查助手
 
-在编辑器里修改源码并重新检查，逐条查看新增、仍存在和未再检出的问题。点击问题卡片可定位源码。支持本地静态检查，也可连接兼容 OpenAI Chat Completions 的模型。
+[![CI](https://github.com/uly609/homework1-code-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/uly609/homework1-code-agent/actions/workflows/ci.yml)
+
+在编辑器里修改源码并重新检查，逐条查看新增、仍存在和未再检出的问题。点击问题卡片可定位源码。底层通过受控工具注册表（`read_source`、`analyze_python`、`search_source`、`find_symbol`）完成工具调用与 AST 静态检查，支持本地离线运行、本机 Codex CLI 或兼容 OpenAI Chat Completions 的在线模型；输入非法或模型异常时自动降级并保留静态审查结果。
+
+## V6 网页多文件审查
+
+在网页点击「折扣计算示例」，或选择 2–8 个不同名的 Python 文件。下拉框选择当前文件，点击「开始分析」。展开「跨文件同名定义」查看调用行和其他文件的定义片段。切换文件时保留编辑内容，清空复查基线和问答。重新选文件、载入示例或刷新会丢弃未保存的编辑。
+
+当前文件单独统计静态问题。其他文件只供查证，遇到多个同名定义会保留候选，不假定调用归属。在线 Agent 可自主选择工具调用，先通过 find_symbol 核实跨文件定义，再解释触发条件与修复方式。离线也可展开候选定义，但不会生成模型意见。
+
+文件由浏览器发往本机服务，单文件最多 10 万字符，合计最多 20 万字符。在线服务可能收到当前源码、查到的其他文件片段及追问记录。请勿选择包含密钥的文件。网页不会写回原文件。
+
+## 跨文件审查示例
+
+示例中的定价函数返回 0.2，结算函数又除以 100。金额 100 应付 80，错误代码算出 99.8。安装依赖后可在根目录运行：
+
+```bash
+PYTHONPATH=backend python scripts/homework1_code_agent.py --dir examples/order_review --find-symbol discount_rate
+CODE_AGENT_PROVIDER=codex PYTHONPATH=backend python scripts/homework1_code_agent.py --dir examples/order_review --json
+```
+
+第一条只在本机列出定义、导入和调用。第二条需要已登录的 Codex CLI，会将选中目录中的源码和相关片段发送给模型，按文件消耗额度。先确认目录中没有敏感信息。查看 files 中的 tools、evidence、answer 和 degraded_mode。静态计数只统计规则命中，模型单独判断跨文件逻辑。实际回复可能不同。
+
+整目录批量扫描和 Git 增量检查通过命令行使用。
 
 ## 快速运行
 

@@ -41,10 +41,15 @@ main{align-items:start}.bar{gap:6px}.bar button{font-weight:500}
 #follow strong{font-size:15px}
 #follow small{display:block;color:#61738c}
 main>section{min-width:0}
+
+#projectBar{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-bottom:15px}
+#projectBar button,#projectBar label,#projectBar select{font-size:14px;padding:6px 12px;max-width:100%}
+#projectBar small{color:#54677d}#links details{background:#edf4ff;border-radius:8px;padding:10px;margin:8px 0}
+#links summary{color:#21489f;overflow-wrap:anywhere}#links pre{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 <header><b><i>&lt;/&gt;</i>CodeLens</b><small>●　{{mode}}</small></header>
 <nav><h1>Python 代码审查</h1><div><select id="task" aria-label="任务"><option value="review">代码审查</option><option value="explain">代码解释</option><option value="refactor">重构建议</option></select> <button id="run">开始分析　→</button></div></nav>
-<main><section><div class="bar"><span id="file">calculator.py</span><div><button id="sample">示例</button> <label>打开文件<input type="file" hidden id="pick" accept=".py,.txt"></label></div></div>
+<div id="projectBar"><label>选择多个 .py 文件<input id="bundle" type="file" multiple accept=".py" hidden></label><button id="projectDemo">折扣计算示例</button><select id="active" aria-label="选择审查文件" hidden></select><small id="projectHint">最多 8 个文件，仅审查选中项，其他文件提供上下文。</small></div><main><section><div class="bar"><span id="file">calculator.py</span><div><button id="sample">示例</button> <label>打开文件<input type="file" hidden id="pick" accept=".py,.txt"></label></div></div>
 <div class="editor"><pre id="lines" aria-hidden="true"></pre><textarea aria-label="Python 源码" id="code" spellcheck="false" wrap="off">def calculate(expression, history=[]):
     try:
         result = eval(expression)
@@ -53,7 +58,7 @@ main>section{min-width:0}
     except:
         return None</textarea></div>
 <footer><span>Python　·　UTF-8</span><span id="count"></span></footer><div id="history" hidden><button id="reset">清空复查记录</button><strong>静态问题趋势</strong> <small id="stats"></small><div id="chart"></div><details id="diff" hidden><summary>查看源码改动</summary><pre id="before"></pre><pre id="after"></pre></details></div></section>
-<section><div class="bar">分析结果 <span id="mode"></span><button id="export" disabled>导出摘要</button></div><div id="out" aria-live="polite"><p id="answer"></p><div id="delta" style="color:#206056;font-size:14px"></div><div id="gone"></div><div id="issues"></div><details id="logs"><summary>查看执行轨迹</summary><div id="trace"></div></details></div>
+<section><div class="bar">分析结果 <span id="mode"></span><button id="export" disabled>导出摘要</button></div><div id="out" aria-live="polite"><p id="answer"></p><div id="delta" style="color:#206056;font-size:14px"></div><div id="links"></div><div id="gone"></div><div id="issues"></div><details id="logs"><summary>查看执行轨迹</summary><div id="trace"></div></details></div>
 <div id="follow" hidden>
 <strong>追问这次分析</strong>
 <small>会发送当前源码、分析结果和最近 3 轮问答。修改代码会清空对话。</small>

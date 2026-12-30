@@ -8,7 +8,13 @@ from pathlib import Path
 
 from app.code_agent import CodeAgentRequest, CodeReviewAgent
 from app.code_agent.memory import ConversationMemory
-from app.code_agent.workspace import find_symbol_references, review_workspace
+from app.code_agent.symbols import SymbolIndex
+from app.code_agent.workspace import (
+    git_changed_python_files,
+    list_python_files,
+    read_sources,
+    review_workspace,
+)
 from pydantic import ValidationError
 
 
@@ -20,7 +26,9 @@ def build_parser() -> argparse.ArgumentParser:
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--file", type=Path, help="Python source file to inspect")
     source.add_argument("--code", help="Inline Python source")
-    source.add_argument("--dir", type=Path, help="Project directory to scan across Python files")
+    source.add_argument(
+        "--dir", type=Path, help="Project directory to scan across Python files"
+    )
     parser.add_argument(
         "--git-diff",
         action="store_true",
@@ -30,7 +38,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--find-symbol",
         help="With --dir, list cross-file references of a Python identifier",
     )
-    parser.add_argument("--max-files", type=int, default=40, help="Max files scanned in --dir mode")
+    parser.add_argument(
+        "--max-files", type=int, default=40, help="Max files scanned in --dir mode"
+    )
     parser.add_argument("--session", default="homework-cli")
     parser.add_argument("--memory", type=Path, default=Path(".homework1/memory.json"))
     parser.add_argument("--json", action="store_true", dest="as_json")
@@ -42,13 +52,34 @@ async def run(args: argparse.Namespace) -> int:
         if not args.dir.is_dir():
             raise RuntimeError(f"目录不存在：{args.dir}")
         if args.find_symbol:
-            hits = find_symbol_references(args.dir, args.find_symbol)
+            base = args.dir.resolve()
+            limit = max(1, min(100, args.max_files))
+            files = (
+                git_changed_python_files(base)[:limit]
+                if args.git_diff
+                else list_python_files(base, limit)
+            )
+            sources, skipped = read_sources(base, files)
+            result = SymbolIndex(sources).lookup(args.find_symbol)
+            hits = result["hits"]
             if args.as_json:
-                print(json.dumps({"symbol": args.find_symbol, "hits": hits}, ensure_ascii=False, indent=2))
+                print(
+                    json.dumps(
+                        {"symbol": args.find_symbol, "skipped": skipped, **result},
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
             else:
-                print(f"符号 `{args.find_symbol}` 共找到 {len(hits)} 处引用：")
+                print(
+                    f"符号 `{args.find_symbol}` 共匹配 {result['total']} 处，显示 {len(hits)} 处："
+                )
+                if skipped or result["unparsed"]:
+                    print("未建立索引：", skipped + result["unparsed"])
                 for h in hits:
-                    print(f"- {h['file']}:{h['line']}  {h['text']}")
+                    print(
+                        f"- {h['file']}:{h['line']}  [{h['kind']}] {h['scope']}  {h['text']}"
+                    )
             return 0
 
         summary = await review_workspace(
@@ -62,16 +93,31 @@ async def run(args: argparse.Namespace) -> int:
         else:
             print(
                 f"目录扫描完成（{summary['mode']}）：共检查 {summary['files_scanned']} 个文件，"
-                f"发现 {summary['total_issues']} 个问题"
+                f"静态检查发现 {summary['total_issues']} 个问题"
                 f"（error {summary['severity_counts']['error']}，warning {summary['severity_counts']['warning']}）。"
             )
+            if summary["skipped"]:
+                print("已跳过：", summary["skipped"])
             for item in summary["files"]:
-                if not item["issues"]:
+                if (
+                    not item["issues"]
+                    and item["degraded_mode"] == ["fake_code_agent_provider"]
+                    and args.task == "review"
+                ):
                     continue
                 print(f"\n[{item['file']}] ({item['issue_count']} 项)")
+                if not item["degraded_mode"] or args.task != "review":
+                    print(item["answer"])
+                if (
+                    item["degraded_mode"]
+                    and "fake_code_agent_provider" not in item["degraded_mode"]
+                ):
+                    print("模型未完成，已降级：", item["degraded_mode"])
                 for iss in item["issues"]:
                     loc = f"line {iss['line']}" if iss.get("line") else "file"
-                    print(f"  - [{iss['severity']}] {iss['rule_id']} ({loc}): {iss['message']}")
+                    print(
+                        f"  - [{iss['severity']}] {iss['rule_id']} ({loc}): {iss['message']}"
+                    )
         return 0
 
     code = args.code

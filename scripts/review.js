@@ -21,6 +21,7 @@ function reset() {
   edit();
 }
 function edit() {
+  $("links").replaceChildren();
   revision++;
   turns = [];
   $("dialogue").replaceChildren();
@@ -49,6 +50,7 @@ code.onscroll = () => ($("lines").scrollTop = code.scrollTop);
 $("task").onchange = edit;
 $("reset").onclick = reset;
 $("sample").onclick = () => {
+  clearBundle();
   code.value = demo;
   $("file").textContent = "calculator.py";
   reset();
@@ -59,6 +61,7 @@ $("pick").onchange = async (e) => {
   e.target.value = "";
   if (f.size > 400000) return alert("文件过大，请选择 10 万字符以内的源码");
   const text = await f.text();
+  clearBundle();
   code.value = text;
   $("file").textContent = f.name;
   reset();
@@ -213,7 +216,7 @@ $("run").onclick = async () => {
   $("mode").textContent = "分析中…";
   $("answer").textContent = "";
   try {
-    const r = await fetch("/review", {
+    const r = await sendReview({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code: code.value, task: $("task").value }),
@@ -241,6 +244,7 @@ $("run").onclick = async () => {
         ? data.answer.split("\n")[0]
         : data.answer;
     $("follow").hidden = !!reason;
+    drawLinks(data);
     $("out").scrollTop = 0;
     const lines = code.value.split("\n");
     if (data.issues.some((i) => i.rule_id === "PY001")) {
@@ -297,7 +301,7 @@ $("ask").onsubmit = async (event) => {
     turns,
   };
   try {
-    const response = await fetch("/review", {
+    const response = await sendReview({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -339,3 +343,118 @@ $("ask").onsubmit = async (event) => {
     }
   }
 };
+
+let buffers = new Map(),
+  selected = "";
+function clearBundle() {
+  buffers.clear();
+  selected = "";
+  $("active").hidden = true;
+  $("active").replaceChildren();
+  $("projectHint").textContent =
+    "最多 8 个文件，仅审查选中项，其他文件提供上下文。";
+}
+function switchBuffer() {
+  if (selected) buffers.set(selected, code.value);
+  selected = $("active").value;
+  code.value = buffers.get(selected);
+  $("file").textContent = selected;
+  reset();
+}
+function openBundle(entries) {
+  if (
+    entries.length < 2 ||
+    entries.length > 8 ||
+    new Set(entries.map(([name]) => name)).size !== entries.length
+  )
+    return alert("请选择 2–8 个文件名不同的 Python 文件。");
+  if (
+    entries.some(
+      ([name, text]) =>
+        !name.endsWith(".py") || name.length > 180 || text.length > 100000,
+    ) ||
+    entries.reduce((n, [, text]) => n + text.length, 0) > 200000
+  )
+    return alert("每个 .py 文件最多 10 万字符，合计最多 20 万字符。");
+  clearBundle();
+  buffers = new Map(entries);
+  for (const name of buffers.keys()) $("active").append(new Option(name, name));
+  $("active").hidden = false;
+  $("projectHint").textContent =
+    "已选 " +
+    entries.length +
+    " 个文件 · 在线分析会发送当前源码和相关片段。切换文件会重置复查记录。";
+  switchBuffer();
+}
+$("active").onchange = switchBuffer;
+$("bundle").onchange = async (e) => {
+  const files = Array.from(e.target.files);
+  e.target.value = "";
+  if (!files.length) return;
+  if (files.length > 8 || files.some((f) => f.size > 400000))
+    return alert("请检查文件数量或大小");
+  try {
+    openBundle(
+      await Promise.all(files.map(async (f) => [f.name, await f.text()])),
+    );
+  } catch {
+    alert("读取文件失败，请重新选择。");
+  }
+};
+$("projectDemo").onclick = () =>
+  openBundle([
+    [
+      "checkout.py",
+      "from pricing import discount_rate\n\n\ndef amount_due(total):\n    return total * (1 - discount_rate(total) / 100)",
+    ],
+    [
+      "pricing.py",
+      "def discount_rate(total):\n    return 0.2 if total >= 100 else 0.0",
+    ],
+  ]);
+function sendReview(options) {
+  if (!selected) return fetch("/review", options);
+  const request = JSON.parse(options.body);
+  const context = Object.fromEntries(
+    [...buffers].filter(([name]) => name !== selected),
+  );
+  if (
+    code.value.length +
+      Object.values(context).reduce((n, s) => n + s.length, 0) >
+    200000
+  )
+    throw Error("项目总长度超过 20 万字符。");
+  return fetch("/project", {
+    ...options,
+    body: JSON.stringify({ active: selected, context, request }),
+  });
+}
+function drawLinks(data) {
+  if (!data.links) return;
+  const box = $("links");
+  box.append(
+    element(
+      "strong",
+      "跨文件同名定义 · " + data.links.length + " 项（最多 30）",
+    ),
+  );
+  if (data.unparsed.length)
+    box.append(element("p", "未解析：" + data.unparsed.join("、")));
+  for (const hit of data.links) {
+    const panel = element("details", "");
+    panel.append(
+      element(
+        "summary",
+        hit.symbol +
+          " · 第 " +
+          hit.caller_line +
+          " 行 → " +
+          hit.file +
+          ":" +
+          hit.line,
+      ),
+      element("pre", hit.snippet),
+    );
+    box.append(panel);
+  }
+}
