@@ -25,10 +25,36 @@ class CodeAgentProvider:
 
 
 class FakeCodeAgentProvider(CodeAgentProvider):
+    """Deterministic offline provider that adapts its response to task and AST findings."""
+
     async def complete(self, prompt: str) -> ProviderReply:
-        del prompt
+        if "You are the planning step" in prompt:
+            if "TASK=explain" in prompt:
+                plan = {
+                    "tool_calls": [
+                        {"tool_name": "read_source", "arguments": {}},
+                        {"tool_name": "summarize_structure", "arguments": {}},
+                        {"tool_name": "analyze_python", "arguments": {}},
+                    ]
+                }
+            else:
+                plan = {
+                    "tool_calls": [
+                        {"tool_name": "read_source", "arguments": {}},
+                        {"tool_name": "summarize_structure", "arguments": {}},
+                        {"tool_name": "analyze_python", "arguments": {}},
+                    ]
+                }
+            return ProviderReply(content=json.dumps(plan), degraded=True, provider="fake_code_agent_provider")
+
+        if "任务：explain" in prompt:
+            text = "已完成离线 AST 结构解读（fake_code_agent_provider）：请结合下方函数、类与导入清单理解模块职责，并优先关注复杂度较高的函数。"
+        elif "任务：refactor" in prompt:
+            text = "已完成离线重构评估（fake_code_agent_provider）：建议按 error → warning → info 顺序先消除注入/异常处理隐患，再拆分高复杂度函数并补齐单元测试。"
+        else:
+            text = "已完成离线静态代码审查（fake_code_agent_provider）：请优先修复 error 级安全/语法问题，再处理 warning 级健壮性隐患并补充边界测试。"
         return ProviderReply(
-            content="已完成静态代码审查。请优先修复 error 级问题，再针对 warning 运行测试并补充边界用例。",
+            content=text,
             degraded=True,
             provider="fake_code_agent_provider",
         )

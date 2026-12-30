@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -18,7 +18,7 @@ class ToolCall(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     tool_name: str = Field(min_length=1)
-    arguments: dict[str, Any] = Field(default_factory=dict)
+    arguments: Dict[str, Any] = Field(default_factory=dict)
 
 
 class ToolResult(BaseModel):
@@ -26,9 +26,9 @@ class ToolResult(BaseModel):
 
     tool_name: str
     success: bool
-    data: dict[str, Any] | None = None
-    error_code: str | None = None
-    error_message: str | None = None
+    data: Optional[Dict[str, Any]] = None
+    error_code: Optional[str] = None
+    error_message: Optional[str] = None
 
 
 class CodeIssue(BaseModel):
@@ -36,7 +36,7 @@ class CodeIssue(BaseModel):
 
     rule_id: str
     severity: Literal["error", "warning", "info"]
-    line: int | None = Field(default=None, ge=1)
+    line: Optional[int] = Field(default=None, ge=1)
     message: str
     suggestion: str
 
@@ -45,7 +45,7 @@ class TraceEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     event: str
-    detail: dict[str, Any] = Field(default_factory=dict)
+    detail: Dict[str, Any] = Field(default_factory=dict)
 
 
 class CodeAgentResponse(BaseModel):
@@ -53,8 +53,9 @@ class CodeAgentResponse(BaseModel):
 
     task: str
     answer: str
-    issues: list[CodeIssue] = Field(default_factory=list)
-    tool_results: list[ToolResult] = Field(default_factory=list)
-    trace: list[TraceEvent] = Field(default_factory=list)
-    memory_used: list[str] = Field(default_factory=list)
-    degraded_mode: list[str] = Field(default_factory=list)
+    issues: List[CodeIssue] = Field(default_factory=list)
+    metrics: Dict[str, Any] = Field(default_factory=dict)
+    tool_results: List[ToolResult] = Field(default_factory=list)
+    trace: List[TraceEvent] = Field(default_factory=list)
+    memory_used: List[str] = Field(default_factory=list)
+    degraded_mode: List[str] = Field(default_factory=list)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from app.code_agent.memory import ConversationMemory
 from app.code_agent.provider import (
@@ -24,6 +25,8 @@ from pydantic import ValidationError
 
 class CodeReviewAgent:
     """Explicit Planner -> Tool Executor -> Synthesis Agent for Homework 1."""
+
+    _CODE_TOOLS = {"read_source", "summarize_structure", "analyze_python"}
 
     def __init__(
         self,
@@ -54,7 +57,7 @@ class CodeReviewAgent:
         current_code = request.code
         for call in plan:
             arguments = dict(call.arguments)
-            if call.tool_name in {"read_source", "analyze_python"}:
+            if call.tool_name in self._CODE_TOOLS:
                 arguments["code"] = current_code
             result = self.registry.call(call.tool_name, arguments)
             results.append(result)
@@ -68,7 +71,8 @@ class CodeReviewAgent:
                 break
 
         issues = self._issues_from_results(results)
-        prompt = self._synthesis_prompt(request, issues, memories)
+        metrics = self._metrics_from_results(results)
+        prompt = self._synthesis_prompt(request, issues, metrics, memories)
         try:
             provider_reply = await self.provider.complete(prompt)
         except CodeAgentProviderError:
@@ -85,13 +89,14 @@ class CodeReviewAgent:
                 detail={"provider": provider_reply.provider, "degraded": provider_reply.degraded},
             )
         )
-        answer = self._answer(request, provider_reply.content, issues, memories)
+        answer = self._answer(request, provider_reply.content, issues, metrics, memories)
         self.memory.append(request.session_id, f"{request.task}: {len(issues)} issues")
         trace.append(TraceEvent(event="memory_saved", detail={"session_id": request.session_id}))
         return CodeAgentResponse(
             task=request.task,
             answer=answer,
             issues=issues,
+            metrics=metrics,
             tool_results=results,
             trace=trace,
             memory_used=memories,
@@ -100,8 +105,9 @@ class CodeReviewAgent:
 
     async def _plan(self, request: CodeAgentRequest) -> tuple[list[ToolCall], str]:
         fallback = [
-            ToolCall(tool_name="read_source", arguments={}),
-            ToolCall(tool_name="analyze_python", arguments={}),
+            ToolCall(tool_name=name, arguments={})
+            for name in ("read_source", "summarize_structure", "analyze_python")
+            if name in self.registry.names
         ]
         if not self.registry.names:
             return [], "empty_registry"
@@ -131,7 +137,7 @@ class CodeReviewAgent:
                 call.tool_name == "analyze_python" for call in calls
             ):
                 return fallback, "deterministic_fallback_missing_analysis"
-            return calls, "model"
+            return calls, "deterministic_fake_plan" if reply.degraded else "model"
         except (CodeAgentProviderError, json.JSONDecodeError, TypeError, ValidationError):
             return fallback, "deterministic_fallback"
 
@@ -143,11 +149,25 @@ class CodeReviewAgent:
         return []
 
     @staticmethod
-    def _synthesis_prompt(request: CodeAgentRequest, issues: list[CodeIssue], memories: list[str]) -> str:
+    def _metrics_from_results(results: list[ToolResult]) -> dict[str, Any]:
+        for result in results:
+            if result.tool_name == "summarize_structure" and result.success and result.data:
+                return dict(result.data)
+        return {}
+
+    @staticmethod
+    def _synthesis_prompt(
+        request: CodeAgentRequest,
+        issues: list[CodeIssue],
+        metrics: dict[str, Any],
+        memories: list[str],
+    ) -> str:
         issue_text = json.dumps([issue.model_dump(mode="json") for issue in issues], ensure_ascii=False)
+        metrics_text = json.dumps(metrics, ensure_ascii=False)
         return (
             f"任务：{request.task}\n"
-            f"问题：请根据静态检查结果给出简洁建议，不要编造不存在的运行结果。\n"
+            f"问题：请根据静态检查与结构摘要给出简洁建议，不要编造不存在的运行结果。\n"
+            f"代码结构摘要：{metrics_text}\n"
             f"静态检查结果：{issue_text}\n"
             f"历史上下文（仅供参考）：{json.dumps(memories[-3:], ensure_ascii=False)}"
         )
@@ -157,10 +177,21 @@ class CodeReviewAgent:
         request: CodeAgentRequest,
         provider_answer: str,
         issues: list[CodeIssue],
+        metrics: dict[str, Any],
         memories: list[str],
     ) -> str:
         counts = {level: sum(issue.severity == level for issue in issues) for level in ("error", "warning", "info")}
-        summary = f"{request.task} 完成：发现 {len(issues)} 个问题（error {counts['error']}，warning {counts['warning']}）。"
+        summary = (
+            f"{request.task} 完成：发现 {len(issues)} 个问题"
+            f"（error {counts['error']}，warning {counts['warning']}，info {counts['info']}）。"
+        )
+        if metrics.get("syntax_valid"):
+            summary += (
+                f" 代码规模：{metrics.get('line_count', 0)} 行，"
+                f"{metrics.get('function_count', 0)} 个函数，"
+                f"{metrics.get('class_count', 0)} 个类，"
+                f"最高圈复杂度 {metrics.get('max_complexity', 0)}。"
+            )
         if not issues:
             summary += " 未发现当前规则覆盖的明显问题。"
         if memories:
