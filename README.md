@@ -4,6 +4,45 @@
 
 在编辑器里修改源码并重新检查，逐条查看新增、仍存在和未再检出的问题。点击问题卡片可定位源码。底层通过受控工具注册表（`read_source`、`analyze_python`、`search_source`、`find_symbol`）完成工具调用与 AST 静态检查，支持本地离线运行、本机 Codex CLI 或兼容 OpenAI Chat Completions 的在线模型；输入非法或模型异常时自动降级并保留静态审查结果。
 
+[设计与验证](docs/homework1-design.md) · [踩坑与实测复盘](docs/eval-notes.md) · [复查演示（23s）](demo-recheck.mp4) · [真实模型追问演示（24s）](demo-followup.mp4)
+
+![CodeLens 本机 Web 审查界面](docs/images/webui-review.png)
+
+## 架构与核心能力
+
+```mermaid
+flowchart LR
+    A[单文件 / 多文件 / Git Diff 输入] --> B[Pydantic 校验]
+    B --> C[ToolRegistry 受控工具调用]
+    C --> C1[read_source & analyze_python]
+    C --> C2[search_source & find_symbol]
+    C1 & C2 --> D{在线模型 / Codex CLI?}
+    D -- 是 --> E[多轮工具推理 + 审查追问]
+    D -- 否/异常 --> F[离线静态结果降级]
+    E & F --> G[复查指纹对比 + 12 次趋势 + 误报标记]
+```
+
+| 维度 | 实现说明 | 验证方式 |
+| :--- | :--- | :--- |
+| **静态规则（AST）** | `PY001`–`PY007`（语法错误、裸 `except`、可变默认参数、`eval`、零除数、非空元组 `assert`、字面量 `is` 比较） | `pytest`（79 项全过） |
+| **修改复查闭环** | 按 AST 结构指纹匹配问题，区分新增/仍存在/未再检出，记录最近 12 次趋势并支持误报标记与撤销 | Web 端实机 + `test_recheck.py` |
+| **跨文件与目录扫描** | 网页支持 2–8 文件跨文件同名定义查证；CLI 支持 `--dir` 目录扫描、`--git-diff` 增量审查、`--find-symbol` | `test_workspace.py` / `test_project_review.py` |
+| **真实模型与追问** | 支持本机 Codex CLI 与 OpenAI 兼容 API；最多 4 轮工具调用，网页支持最近 3 轮追问 | `test_cli_provider.py` + `demo-followup.mp4` |
+
+## 快速运行
+
+在项目根目录用 Python 3.10+ 运行。以下命令适用于 macOS 和 Linux。
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r homework1/requirements.txt
+export PYTHONPATH=backend
+python scripts/review_web.py
+```
+
+打开 http://127.0.0.1:8765 ，点击「开始分析」。选择错误卡片，修改对应行并重新分析。打开新文件或恢复示例会清除比较基线。服务只监听本机，按 Ctrl+C 停止。
+
 ## V6 网页多文件审查
 
 在网页点击「折扣计算示例」，或选择 2–8 个不同名的 Python 文件。下拉框选择当前文件，点击「开始分析」。展开「跨文件同名定义」查看调用行和其他文件的定义片段。切换文件时保留编辑内容，清空复查基线和问答。重新选文件、载入示例或刷新会丢弃未保存的编辑。
@@ -24,20 +63,6 @@ CODE_AGENT_PROVIDER=codex PYTHONPATH=backend python scripts/homework1_code_agent
 第一条只在本机列出定义、导入和调用。第二条需要已登录的 Codex CLI，会将选中目录中的源码和相关片段发送给模型，按文件消耗额度。先确认目录中没有敏感信息。查看 files 中的 tools、evidence、answer 和 degraded_mode。静态计数只统计规则命中，模型单独判断跨文件逻辑。实际回复可能不同。
 
 整目录批量扫描和 Git 增量检查通过命令行使用。
-
-## 快速运行
-
-在项目根目录用 Python 3.10+ 运行。以下命令适用于 macOS 和 Linux。
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r homework1/requirements.txt
-export PYTHONPATH=backend
-python scripts/review_web.py
-```
-
-打开 http://127.0.0.1:8765 ，点击「开始分析」。选择错误卡片，修改对应行并重新分析。打开新文件或恢复示例会清除比较基线。服务只监听本机，按 Ctrl+C 停止。
 
 ## 用半分钟验证一次复查
 
