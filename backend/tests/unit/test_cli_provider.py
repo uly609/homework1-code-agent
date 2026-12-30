@@ -5,6 +5,7 @@ import pytest
 from app.code_agent import CodeAgentRequest, CodeReviewAgent
 from app.code_agent.memory import ConversationMemory
 from app.code_agent.provider import (
+    AntigravityCLIProvider,
     CodexCLIProvider,
     FakeCodeAgentProvider,
     build_provider,
@@ -14,6 +15,10 @@ from app.code_agent.provider import (
 def test_cli_opt_in(monkeypatch):
     monkeypatch.setenv("CODE_AGENT_PROVIDER", "codex")
     assert isinstance(build_provider(), CodexCLIProvider)
+    monkeypatch.setenv("CODE_AGENT_PROVIDER", "agy")
+    assert isinstance(build_provider(), AntigravityCLIProvider)
+    monkeypatch.setenv("CODE_AGENT_PROVIDER", "antigravity")
+    assert isinstance(build_provider(), AntigravityCLIProvider)
     monkeypatch.setenv("CODE_AGENT_PROVIDER", "offline")
     assert isinstance(build_provider(), FakeCodeAgentProvider)
 
@@ -46,3 +51,24 @@ async def test_cli_fallback(monkeypatch, reason):
     agent = CodeReviewAgent(provider=CodexCLIProvider(), memory=ConversationMemory())
     result = await agent.run(CodeAgentRequest(code="x=1/0"))
     assert result.degraded_mode == [reason] and result.issues[0].rule_id == "PY005"
+
+
+@pytest.mark.asyncio
+async def test_antigravity_cli_transport_and_fallback(monkeypatch):
+    monkeypatch.setenv("CODE_AGENT_API_KEY", "dummy-secret")
+    monkeypatch.setattr(AntigravityCLIProvider, "_resolve_executable", staticmethod(lambda: "/usr/local/bin/agy"))
+    execute = Mock(return_value=subprocess.CompletedProcess([], 0, '{"answer":"有效"}'))
+    monkeypatch.setattr("subprocess.run", execute)
+    response = await AntigravityCLIProvider().complete("sample-agy-code")
+    args = execute.call_args.args[0]
+    opts = execute.call_args.kwargs
+    assert "--print" in args and "--sandbox" in args
+    assert "sample-agy-code" not in str(args) and "sample-agy-code" in opts["input"]
+    assert "CODE_AGENT_API_KEY" not in opts["env"]
+    assert response.provider == "antigravity_cli" and not response.degraded
+
+    # Missing CLI falls back cleanly to static analysis
+    monkeypatch.setattr(AntigravityCLIProvider, "_resolve_executable", staticmethod(lambda: None))
+    agent = CodeReviewAgent(provider=AntigravityCLIProvider(), memory=ConversationMemory())
+    degraded = await agent.run(CodeAgentRequest(code="x=1/0"))
+    assert degraded.degraded_mode == ["cli_missing"] and degraded.issues[0].rule_id == "PY005"

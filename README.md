@@ -70,14 +70,19 @@ python -m pytest -q
 
 任务支持 review、explain、refactor；也支持 `--dir` 目录批量扫描、`--git-diff` 只审 Git 变更文件，以及 `--find-symbol` 跨文件追踪符号引用。用 --session 区分会话，--memory 设置本地摘要文件。静态规则命中时程序仍正常退出，输入或工具异常返回 2。
 
-## 通过本机 Codex CLI 调用模型
+## 通过本机 Codex CLI / Antigravity CLI 调用模型
 
-已安装并登录 Codex CLI 时，在项目根目录激活 Python 环境后运行以下命令。第一条检查登录，第二条验证单次审查，第三条启动网页。
+已安装并登录本机 Codex CLI 或 Antigravity CLI（`agy`）时，在项目根目录激活 Python 环境后运行以下命令：
 
 ```bash
+# Codex CLI
 codex login status
 CODE_AGENT_PROVIDER=codex PYTHONPATH=backend python scripts/homework1_code_agent.py --code 'def mean(values): return sum(values)/len(values)' --json
 CODE_AGENT_PROVIDER=codex PYTHONPATH=backend python scripts/review_web.py --port 8766
+
+# Antigravity CLI (agy)
+CODE_AGENT_PROVIDER=agy PYTHONPATH=backend python scripts/homework1_code_agent.py --code 'def mean(values): return sum(values)/len(values)' --json
+CODE_AGENT_PROVIDER=agy PYTHONPATH=backend python scripts/review_web.py --port 8766
 ```
 
 打开 http://127.0.0.1:8766 。此模式使用本机登录的云端服务和相应额度，不需要 DeepSeek 密钥。分析会把源码发给模型，请先去除敏感内容。查看执行轨迹中的 model_replied 和 codex_cli，并确认 degraded_mode 为空。若没有安装 CLI、登录失效、请求超时或返回格式错误，程序保留静态分析结果。设置 CODE_AGENT_PROVIDER=offline 可强制离线。
