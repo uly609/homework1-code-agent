@@ -8,6 +8,7 @@ from pathlib import Path
 
 from app.code_agent import CodeAgentRequest, CodeReviewAgent
 from app.code_agent.memory import ConversationMemory
+from app.code_agent.workspace import find_symbol_references, review_workspace
 from pydantic import ValidationError
 
 
@@ -19,6 +20,17 @@ def build_parser() -> argparse.ArgumentParser:
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--file", type=Path, help="Python source file to inspect")
     source.add_argument("--code", help="Inline Python source")
+    source.add_argument("--dir", type=Path, help="Project directory to scan across Python files")
+    parser.add_argument(
+        "--git-diff",
+        action="store_true",
+        help="With --dir, only inspect modified or untracked Python files from git status",
+    )
+    parser.add_argument(
+        "--find-symbol",
+        help="With --dir, list cross-file references of a Python identifier",
+    )
+    parser.add_argument("--max-files", type=int, default=40, help="Max files scanned in --dir mode")
     parser.add_argument("--session", default="homework-cli")
     parser.add_argument("--memory", type=Path, default=Path(".homework1/memory.json"))
     parser.add_argument("--json", action="store_true", dest="as_json")
@@ -26,6 +38,42 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 async def run(args: argparse.Namespace) -> int:
+    if args.dir is not None:
+        if not args.dir.is_dir():
+            raise RuntimeError(f"目录不存在：{args.dir}")
+        if args.find_symbol:
+            hits = find_symbol_references(args.dir, args.find_symbol)
+            if args.as_json:
+                print(json.dumps({"symbol": args.find_symbol, "hits": hits}, ensure_ascii=False, indent=2))
+            else:
+                print(f"符号 `{args.find_symbol}` 共找到 {len(hits)} 处引用：")
+                for h in hits:
+                    print(f"- {h['file']}:{h['line']}  {h['text']}")
+            return 0
+
+        summary = await review_workspace(
+            args.dir,
+            task=args.task,
+            git_diff_only=args.git_diff,
+            max_files=max(1, min(100, args.max_files)),
+        )
+        if args.as_json:
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"目录扫描完成（{summary['mode']}）：共检查 {summary['files_scanned']} 个文件，"
+                f"发现 {summary['total_issues']} 个问题"
+                f"（error {summary['severity_counts']['error']}，warning {summary['severity_counts']['warning']}）。"
+            )
+            for item in summary["files"]:
+                if not item["issues"]:
+                    continue
+                print(f"\n[{item['file']}] ({item['issue_count']} 项)")
+                for iss in item["issues"]:
+                    loc = f"line {iss['line']}" if iss.get("line") else "file"
+                    print(f"  - [{iss['severity']}] {iss['rule_id']} ({loc}): {iss['message']}")
+        return 0
+
     code = args.code
     if args.file is not None:
         code = args.file.read_text(encoding="utf-8")
@@ -52,7 +100,7 @@ def main() -> int:
     args = build_parser().parse_args()
     try:
         return asyncio.run(run(args))
-    except (OSError, UnicodeError, ValidationError, RuntimeError) as exc:
+    except (OSError, UnicodeError, ValidationError, RuntimeError, ValueError) as exc:
         if isinstance(exc, ValidationError):
             message = "请检查源码（非空，最多 100000 字符）和会话名称（1–100 字符）"
         else:

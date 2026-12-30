@@ -36,11 +36,14 @@ def average(total, count):
 
 ```bash
 PYTHONPATH=backend python scripts/homework1_code_agent.py --file examples/demo_review_target.py
+PYTHONPATH=backend python scripts/homework1_code_agent.py --dir backend/app --json
+PYTHONPATH=backend python scripts/homework1_code_agent.py --dir . --git-diff
+PYTHONPATH=backend python scripts/homework1_code_agent.py --dir backend/app --find-symbol CodeReviewAgent
 PYTHONPATH=backend python scripts/homework1_code_agent.py --task explain --code 'def square(x): return x*x' --json
 python -m pytest -q
 ```
 
-任务支持 review、explain、refactor。用 --session 区分会话，--memory 设置本地摘要文件。静态规则命中时程序仍正常退出，输入或工具异常返回 2。
+任务支持 review、explain、refactor；也支持 `--dir` 目录批量扫描、`--git-diff` 只审 Git 变更文件，以及 `--find-symbol` 跨文件追踪符号引用。用 --session 区分会话，--memory 设置本地摘要文件。静态规则命中时程序仍正常退出，输入或工具异常返回 2。
 
 ## 通过本机 Codex CLI 调用模型
 
@@ -76,4 +79,4 @@ def report(rows):
 
 默认无需密钥。启动前在环境中配置 CODE_AGENT_API_URL（例如服务的 /v1 基地址）、CODE_AGENT_API_KEY 和 CODE_AGENT_MODEL。程序不自动读取 .env。配置后完整源码、静态发现和近期摘要会发送到指定服务，请先移除敏感信息。模型不可用时界面显示本地结果。离线解释只列出结构，离线重构只提供规则建议。
 
-[设计与验证](docs/homework1-design.md) · [本地演示](demo-recheck.mp4)
+[设计与验证](docs/homework1-design.md) · [踩坑与实测复盘](docs/eval-notes.md) · [本地演示](demo-recheck.mp4)
