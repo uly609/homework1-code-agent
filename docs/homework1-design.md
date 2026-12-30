@@ -1,47 +1,46 @@
-# Homework 1 设计文档：Python Code Review Agent
+# CodeLens 设计与验证
 
-## 1. 目标与边界
+## 从一次审查到修改后的复查
 
-本作业实现一个职责清晰、可离线复现、支持外部 LLM 接入的 Python 代码审查 Agent：
-- 支持三类任务：`review`（代码审查）、`explain`（结构解读）、`refactor`（重构建议）。
-- 所有分析均基于 Python `ast` 静态解析，**绝不执行用户提交的代码**。
-- 当未配置 API Key 或外部模型服务异常时，系统显式降级到 `fake_code_agent_provider`，所有静态检查与工具轨迹仍完整产出。
+原版把规则结果交给模型，两个没有命中规则的不同函数会产生相同的分析输入。新版保留原有的请求模型、工具注册表、AST 分析和离线路径，在静态检查后追加可选的模型循环。复查使用规则编号、所在类与函数名、命中节点的 AST 结构生成标识。默认参数按参数名和默认值处理，行号与空白变化不影响匹配。同一标识按出现顺序一对一匹配。重名定义、相同表达式调序和函数改名可能造成误判，未再检出只代表原结构没有再次匹配。
 
-## 2. 系统架构
+编辑器保留上一次有效分析的源码行及问题，用最长公共前后缀划出改动区间，展示前后各最多 12 行，每行最多 240 个字符。多处变化之间可能夹有未改动行。趋势保留最近 12 次有效分析的原始计数。语法错误只展示诊断。匹配到同一问题时沿用人工标记，不改变规则和模型判断。只渲染前 100 个问题，导出包含全部条目的编号、位置、状态和标记布尔值，以及统计数据。
 
-```mermaid
-flowchart TD
-    A[CodeAgentRequest\ntask / code / session_id] --> B[ConversationMemory.load]
-    B --> C[Planner\nLLM 或确定性规划]
-    C --> D[ToolRegistry 白名单校验]
-    D --> E1[read_source]
-    D --> E2[summarize_structure]
-    D --> E3[analyze_python\nPY001-PY008]
-    E1 & E2 & E3 --> F[Provider 综合建议\nOpenAI-compatible / Fake Fallback]
-    F --> G[ConversationMemory.append\n仅存摘要不存源码]
-    G --> H[CodeAgentResponse\nanswer / issues / metrics / trace]
-```
+## 一次请求如何处理
 
-## 3. 模块划分
+1. CLI 或本机网页接收一段 Python 源码。Pydantic 拒绝空白、超过 10 万字符的输入和未声明字段。
+2. read_source 统计行数。analyze_python 只解析语法树，记录定义与规则命中，不导入或运行用户代码。
+3. 若配置了模型，发送任务、完整源码、前 40 条规则结果、最近 3 条摘要以及本轮搜索记录。模型可以直接返回 answer，也可以请求 search_source。搜索仅检查本次输入，按字面子串返回匹配总数与前 30 个行号。模型不能传入文件路径或替换待分析的源码。
+4. 每次搜索结果进入下一轮。最多 4 轮决策，最后一轮必须给结论。重复搜索、非法动作、模型调用失败都会回退至静态报告。HTTP 模式单次模型请求默认超时 12 秒，最多额外重试 2 次。
+5. 模型结论作为独立文本呈现，计数和可点击卡片只来自静态检查。网页服务端不保留跨请求会话。CLI 在 .homework1/memory.json 保留各会话最近 12 次任务、计数及最多 12 个规则编号与行号，不保存源码。
 
-- `backend/app/code_agent/schemas.py`：使用 Pydantic v2（`extra="forbid"`）定义请求、工具调用、工具结果、缺陷条目、Trace 事件与最终响应模型。
-- `backend/app/code_agent/tools.py`：实现 `ToolRegistry` 白名单执行器及三个纯静态工具：
-  - `read_source`：校验非空源码并统计行数；
-  - `summarize_structure`：提取函数列表、类列表、导入模块与圈复杂度；
-  - `analyze_python`：执行 `PY001`–`PY008` 静态检查并按 `error > warning > info` 确定性排序。
-- `backend/app/code_agent/provider.py`：支持 OpenAI-compatible `/chat/completions`（带超时和有限重试）以及任务感知的离线 `FakeCodeAgentProvider`。
-- `backend/app/code_agent/memory.py`：按 `session_id` 持久化最近 12 条摘要，损坏 JSON 自动容错恢复。
-- `backend/app/code_agent/agent.py`：编排 Planner → Tool Executor → Synthesis 完整循环，并对模型输出的非法工具名进行拦截和确定性回退。
-- `scripts/homework1_code_agent.py`：提供 `text` / `markdown` / `json` 渲染、报告落盘（`--output`）与文件读取错误处理。
+## 覆盖范围
 
-## 4. 安全与容错设计
+|规则|检查对象|建议验证方式|
+|---|---|---|
+|PY001|语法错误|输入缺失括号的函数|
+|PY002|裸 except|指定异常类型后复查|
+|PY003|可变默认参数|分别检查同步与异步函数|
+|PY004|直接调用 eval|对比显式解析实现|
+|PY005|字面零除数|对比 1 / 0 和 1 / 2|
+|PY006|assert 检查非空元组|对比 assert (ok, msg) 和 assert ok, msg|
+|PY007|用 is 或 is not 比较数值或字符串字面量|对比 x is 1 与 x == 1|
 
-1. **提示词注入隔离**：将用户源码视为不可信数据，规划阶段不把源码当作指令，且工具调用前强制校验 `tool_name in registry.names` 与调用数量上限（最多 4 次）。
-2. **结构化错误码**：未注册工具返回 `TOOL_NOT_REGISTERED`，空源码返回 `SOURCE_EMPTY`，参数异常返回 `TOOL_INPUT_INVALID`。
-3. **不泄露源码**：会话记忆仅记录 `"review: 3 issues"` 级别摘要，不保存源码正文。
+规则采用语法启发式，无法推断所有变量值、名称遮蔽或自定义运算符。代码过长也可能超过模型上下文窗口。源码与模型输出按数据处理，网页使用文本节点显示结果。
 
-## 5. 验证方式
+## 验证与开发说明
 
-```bash
-PYTHONPATH=backend python3 -m pytest backend/tests/unit/test_homework1_code_agent.py -v
-```
+用 pytest 运行原有测试与新增回归用例。测试替身记录模型实际收到的源码和搜索反馈，模拟异常、重复动作与轮次耗尽，不依赖在线服务。演示为本地模式，Codex CLI 已用合成输入单独验证，详见下文。此次迭代在原 Homework 1 代码基础上使用 Codex 辅助开发和测试。
+
+## Codex CLI 集成验证
+
+每轮通过标准输入把提示传给 codex exec，在临时目录使用只读和临时会话，关闭命令执行、应用、插件与联网搜索工具。单轮超时 90 秒。审查工具由 Python 注册表执行。云端推理需要联网，安装的 CLI 需支持项目使用的参数。
+
+- 网页常规审查中，report 将列表过滤后传给 mean。静态检查没有命中，模型指出当所有元素非正时会产生空列表并触发除零。
+- 指定搜索的集成测试中，首轮要求模型使用 search_source 定位 mean。Python 返回第 1、4 行，第二轮模型复述了定义与调用位置，并指出空输入风险。两次实测均未降级。该用例验证工具回传，不代表模型每次都会自行请求搜索。
+
+## 同一源码上的追问
+
+浏览器在内存中保存最近 3 轮问答，通过 follow_up 传递原分析（最多 4000 个字符）、历史问题（各 600 字符以内）、历史回答（各 3000 字符以内）与当前问题（最多 600 个字符）。模型仍可使用同一搜索工具。追问失败时保留原报告，不把静态结果当作对话回答。编辑器版本变化后丢弃旧请求返回的数据。服务端不将追问写入会话摘要，导出摘要也不含对话内容。
+
+在线演示使用独立的平均值示例。第一轮提出无正数时返回 None 的约定，第二轮只引用前文。两轮均收到 Codex CLI 的真实回复。独立验证中，修复后空列表、全非正数列表返回 None，正负混合列表只对正数求平均。项目自身不会执行被审查的代码。

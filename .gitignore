@@ -2,5 +2,15 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ruff_cache/
+.venv/
+.venv-review/
 .env
 .DS_Store
+submission/
+claude-leak-check/
+Homework1-全班对照.html
+2323040230王浩蒙.zip
+第一次课.pptx
+homework1-code-agent/
+homework1-code-agent 2/

@@ -1,8 +1,21 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class ReviewTurn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    question: str = Field(min_length=1, max_length=600)
+    answer: str = Field(min_length=1, max_length=3000)
+
+
+class FollowUp(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    review: str = Field(min_length=1, max_length=4000)
+    turns: list[ReviewTurn] = Field(default_factory=list, max_length=3)
+    question: str = Field(min_length=1, max_length=600)
 
 
 class CodeAgentRequest(BaseModel):
@@ -10,15 +23,23 @@ class CodeAgentRequest(BaseModel):
 
     task: Literal["review", "explain", "refactor"] = "review"
     code: str = Field(min_length=1, max_length=100_000)
+    follow_up: FollowUp | None = None
     language: Literal["python"] = "python"
     session_id: str = Field(default="homework-session", min_length=1, max_length=100)
+
+    @field_validator("code")
+    @classmethod
+    def nonblank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("源码不能为空")
+        return value
 
 
 class ToolCall(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     tool_name: str = Field(min_length=1)
-    arguments: Dict[str, Any] = Field(default_factory=dict)
+    arguments: dict[str, Any] = Field(default_factory=dict)
 
 
 class ToolResult(BaseModel):
@@ -26,17 +47,19 @@ class ToolResult(BaseModel):
 
     tool_name: str
     success: bool
-    data: Optional[Dict[str, Any]] = None
-    error_code: Optional[str] = None
-    error_message: Optional[str] = None
+    data: dict[str, Any] | None = None
+    error_code: str | None = None
+    error_message: str | None = None
 
 
 class CodeIssue(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    fingerprint: str = ""
+    scope: str = "<module>"
     rule_id: str
     severity: Literal["error", "warning", "info"]
-    line: Optional[int] = Field(default=None, ge=1)
+    line: int | None = Field(default=None, ge=1)
     message: str
     suggestion: str
 
@@ -45,7 +68,7 @@ class TraceEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     event: str
-    detail: Dict[str, Any] = Field(default_factory=dict)
+    detail: dict[str, Any] = Field(default_factory=dict)
 
 
 class CodeAgentResponse(BaseModel):
@@ -53,9 +76,8 @@ class CodeAgentResponse(BaseModel):
 
     task: str
     answer: str
-    issues: List[CodeIssue] = Field(default_factory=list)
-    metrics: Dict[str, Any] = Field(default_factory=dict)
-    tool_results: List[ToolResult] = Field(default_factory=list)
-    trace: List[TraceEvent] = Field(default_factory=list)
-    memory_used: List[str] = Field(default_factory=list)
-    degraded_mode: List[str] = Field(default_factory=list)
+    issues: list[CodeIssue] = Field(default_factory=list)
+    tool_results: list[ToolResult] = Field(default_factory=list)
+    trace: list[TraceEvent] = Field(default_factory=list)
+    memory_used: list[str] = Field(default_factory=list)
+    degraded_mode: list[str] = Field(default_factory=list)

@@ -16,22 +16,36 @@ class ConversationMemory:
             return []
         try:
             payload = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError):
             return []
         values = payload.get(session_id, []) if isinstance(payload, dict) else []
-        return [str(item) for item in values[-self.limit :]]
+        return (
+            [str(item)[:500] for item in values[-self.limit :]]
+            if isinstance(values, list)
+            else []
+        )
 
     def append(self, session_id: str, summary: str) -> None:
         if self.path is None:
             return
         payload: dict[str, list[str]] = {}
         try:
-            existing = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+            existing = (
+                json.loads(self.path.read_text(encoding="utf-8"))
+                if self.path.exists()
+                else {}
+            )
             if isinstance(existing, dict):
-                payload = {str(key): [str(item) for item in value] for key, value in existing.items() if isinstance(value, list)}
-        except (OSError, json.JSONDecodeError):
+                payload = {
+                    str(key): [str(item) for item in value]
+                    for key, value in existing.items()
+                    if isinstance(value, list)
+                }
+        except (OSError, ValueError):
             payload = {}
         payload.setdefault(session_id, []).append(summary)
         payload[session_id] = payload[session_id][-self.limit :]
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        self.path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        )

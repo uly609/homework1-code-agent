@@ -1,63 +1,79 @@
-# Homework 1: Code Review Agent
+# CodeLens · Python 代码审查助手
 
-本作业实现了一个基于 **Planner → Tool Executor → Synthesis** 显式循环的 Python 代码审查 Agent（支持 `review` / `explain` / `refactor` 三类任务）。项目核心源码在 `backend/app/code_agent/`，命令行入口在 `scripts/homework1_code_agent.py`。
+在编辑器里修改源码并重新检查，逐条查看新增、仍存在和未再检出的问题。点击问题卡片可定位源码。支持本地静态检查，也可连接兼容 OpenAI Chat Completions 的模型。
 
-## 核心能力
+## 快速运行
 
-- **显式 Agent 循环**：`输入校验 → 历史记忆加载 → 工具调用规划 → 白名单工具执行 → 综合建议生成 → 会话记忆持久化`。
-- **受控工具注册表（`ToolRegistry`）**：仅允许调用已注册工具 `read_source`、`summarize_structure`、`analyze_python`，**绝不执行用户提交的源码**。
-- **8 项确定性 AST 静态检查规则（`PY001`–`PY008`）**：
-  | 规则 | 严重度 | 检查内容 |
-  | :---: | :---: | :--- |
-  | `PY001` | `error` | Python 语法错误（定位精确行号） |
-  | `PY002` | `warning` | 裸 `except:` 吞掉异常风险 |
-  | `PY003` | `warning` | 可变默认参数（`[]` / `{}` / `set()`）跨调用污染 |
-  | `PY004` | `error` | `eval()` 动态执行注入风险 |
-  | `PY005` | `error` | `exec()`、`subprocess(..., shell=True)`、`pickle.load/loads` 高危执行风险 |
-  | `PY006` | `warning` | 硬编码敏感凭据（`API_KEY` / `PASSWORD` / `SECRET` 等） |
-  | `PY007` | `warning` | 未使用的顶层导入（排除 `__future__`） |
-  | `PY008` | `info` | 高圈复杂度（`>= 8`）或超长函数（`> 45` 行）维护预警 |
-- **结构摘要与多格式输出**：输出代码行数、函数/类清单、最高圈复杂度，支持 `text` / `markdown` / `json` 三种格式及 `--output` 落盘。
-- **安全降级与上下文记忆**：无密钥或外部模型不可用时自动降级到 `fake_code_agent_provider`（显式标注 `degraded_mode`）；会话记忆仅保存问题数摘要（`.homework1/memory.json`），不落盘用户源码。
-
-## 快速开始
-
-需要 Python 3.9+。
+在项目根目录用 Python 3.10+ 运行。以下命令适用于 macOS 和 Linux。
 
 ```bash
-python3 -m pip install -r requirements.txt
-
-# 1) 审查内置漏洞示例并输出 Markdown 报告
-PYTHONPATH=backend python3 scripts/homework1_code_agent.py \
-  --file examples/vulnerable_sample.py --format markdown
-
-# 2) 内联代码检查并输出 JSON
-PYTHONPATH=backend python3 scripts/homework1_code_agent.py \
-  --code $'def f(value=[]):\n    try:\n        return eval(value[0])\n    except:\n        return None' --json
-
-# 3) 代码解读 / 重构评估
-PYTHONPATH=backend python3 scripts/homework1_code_agent.py \
-  --task explain --file examples/clean_sample.py
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r homework1/requirements.txt
+export PYTHONPATH=backend
+python scripts/review_web.py
 ```
 
-配置真实 OpenAI-compatible 模型服务（可选）：
+打开 http://127.0.0.1:8765 ，点击「开始分析」。选择错误卡片，修改对应行并重新分析。打开新文件或恢复示例会清除比较基线。服务只监听本机，按 Ctrl+C 停止。
+
+## 用半分钟验证一次复查
+
+1. 将示例替换为下方函数，点击开始分析，查看非空元组断言和零除数两个问题。
+2. 把分母改为 count，重新分析。展开「查看源码改动」，检查未再检出的 PY005。
+3. 把断言替换成显式的非正数检查，再次分析。趋势应从 2 降到 1 再降到 0。静态检查无法证明函数完全正确。
+
+```python
+def average(total, count):
+    assert (count > 0, "empty")
+    return total / 0
+```
+
+可以在问题下写明理由并标记误报，标记可撤销，仍计入总数。点击「导出摘要」保存不含源码和备注的 JSON。网页复查数据仅保留在当前页面，刷新、清空记录、换文件或恢复示例都会重置。
+
+## 命令行和测试
+
+在同一环境中运行以下命令。
 
 ```bash
-export CODE_AGENT_API_URL=https://your-openai-compatible-endpoint/v1
-export CODE_AGENT_API_KEY=your-key
-export CODE_AGENT_MODEL=qwen-plus
+PYTHONPATH=backend python scripts/homework1_code_agent.py --file examples/demo_review_target.py
+PYTHONPATH=backend python scripts/homework1_code_agent.py --task explain --code 'def square(x): return x*x' --json
+python -m pytest -q
 ```
 
-## 测试验证
+任务支持 review、explain、refactor。用 --session 区分会话，--memory 设置本地摘要文件。静态规则命中时程序仍正常退出，输入或工具异常返回 2。
+
+## 通过本机 Codex CLI 调用模型
+
+已安装并登录 Codex CLI 时，在项目根目录激活 Python 环境后运行以下命令。第一条检查登录，第二条验证单次审查，第三条启动网页。
 
 ```bash
-PYTHONPATH=backend python3 -m pytest backend/tests/unit/test_homework1_code_agent.py -v
+codex login status
+CODE_AGENT_PROVIDER=codex PYTHONPATH=backend python scripts/homework1_code_agent.py --code 'def mean(values): return sum(values)/len(values)' --json
+CODE_AGENT_PROVIDER=codex PYTHONPATH=backend python scripts/review_web.py --port 8766
 ```
 
-## 作业提交物
+打开 http://127.0.0.1:8766 。此模式使用本机登录的云端服务和相应额度，不需要 DeepSeek 密钥。分析会把源码发给模型，请先去除敏感内容。查看执行轨迹中的 model_replied 和 codex_cli，并确认 degraded_mode 为空。若没有安装 CLI、登录失效、请求超时或返回格式错误，程序保留静态分析结果。设置 CODE_AGENT_PROVIDER=offline 可强制离线。
 
-- 源代码：`backend/app/code_agent/`、`scripts/homework1_code_agent.py`
-- 示例样例：`examples/vulnerable_sample.py`、`examples/clean_sample.py`、`examples/syntax_error_sample.py`
-- 设计文档：[`docs/homework1-design.md`](docs/homework1-design.md)
-- 演示视频：[`demo-video.mov`](demo-video.mov)
-- 单元测试：`backend/tests/unit/test_homework1_code_agent.py`（10 项测试覆盖全部规则、降级、记忆与 CLI）
+## 针对审查结果追问
+
+收到在线分析结果后，在「追问这次分析」中输入问题。快捷按钮会填入问题，确认后点击追问。示例见[24 秒实测演示](demo-followup.mp4)，演示缩短了模型等待时间。
+
+```python
+def mean(values):
+    return sum(values) / len(values)
+
+def report(rows):
+    return mean([x for x in rows if x > 0])
+```
+
+1. 先分析上述代码。静态规则不能推断过滤后的列表长度，模型可以结合上下文指出空列表风险。
+2. 追问「约定没有正数时返回 None。请只写两行验证这个约定的断言。」
+3. 继续问「按刚才的约定，给出最小修改，只展示修改的函数。」
+
+每次追问会将源码、原分析和最近三轮问答交给当前模型，消耗相应额度。切勿输入密钥或敏感数据。网页端修改代码、切换任务、重新分析或刷新都会清空对话。追问不会添加复查次数或改动源码。离线模式只提供静态检查。
+
+## 可选 API 模型
+
+默认无需密钥。启动前在环境中配置 CODE_AGENT_API_URL（例如服务的 /v1 基地址）、CODE_AGENT_API_KEY 和 CODE_AGENT_MODEL。程序不自动读取 .env。配置后完整源码、静态发现和近期摘要会发送到指定服务，请先移除敏感信息。模型不可用时界面显示本地结果。离线解释只列出结构，离线重构只提供规则建议。
+
+[设计与验证](docs/homework1-design.md) · [本地演示](demo-recheck.mp4)
