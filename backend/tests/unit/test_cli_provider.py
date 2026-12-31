@@ -62,8 +62,7 @@ async def test_antigravity_cli_transport_and_fallback(monkeypatch):
     response = await AntigravityCLIProvider().complete("sample-agy-code")
     args = execute.call_args.args[0]
     opts = execute.call_args.kwargs
-    assert "--print" in args and "--sandbox" in args
-    assert "sample-agy-code" not in str(args) and "sample-agy-code" in opts["input"]
+    assert "--sandbox" in args and any(a.startswith("--print=") and "sample-agy-code" in a for a in args)
     assert "CODE_AGENT_API_KEY" not in opts["env"]
     assert response.provider == "antigravity_cli" and not response.degraded
 
