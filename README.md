@@ -6,9 +6,28 @@
 
 ![CodeLens 本机界面](docs/images/webui-review.png)
 
+## 评分点对照
+
+| 评分项 | 实现 | 查看位置 |
+|---|---|---|
+| 功能完整性 40% | 单文件、多文件、目录和 Git 变更审查，修改后复查，连续追问，网页与命令行 | [快速运行](#快速运行)、[命令行和测试](#命令行和测试) |
+| Agent 架构 30% | 最多 4 轮的推理与工具循环、工具注册表、可替换模型、会话摘要、失败降级 | [`agent.py`](backend/app/code_agent/agent.py)、[`tools.py`](backend/app/code_agent/tools.py)、[`provider.py`](backend/app/code_agent/provider.py) |
+| 代码质量 20% | Pydantic 校验、类型标注、80 个离线测试、两个 Python 版本的 CI | [`backend/tests`](backend/tests/unit)、[CI](.github/workflows/ci.yml) |
+| 文档 10% | 架构图、循环图、错误处理、扩展方式和实测复盘 | [设计文档](docs/homework1-design.md)、[复盘](docs/eval-notes.md) |
+
+```mermaid
+flowchart LR
+    A[源码] --> B[AST 静态检查] --> C[模型推理]
+    C -->|需要证据| D[搜索源码或跨文件符号]
+    D --> C
+    C -->|得出结论| E[问题卡片与说明]
+    B -->|无模型或调用失败| E
+    E -->|修改后复查| A
+```
+
 ## 快速运行
 
-在项目根目录用 Python 3.10+ 运行。以下命令适用于 macOS 和 Linux。
+需要 Python 3.10+。先运行 `python3 --version`，macOS 自带版本可能是 3.9。版本过低时，把下面的 `python3` 换成已安装的新版本，例如 `python3.12`。以下命令适用于 macOS 和 Linux。
 
 ```bash
 python3 -m venv .venv
@@ -20,7 +39,7 @@ python scripts/review_web.py
 
 打开 http://127.0.0.1:8765 ，点击「开始分析」。选择错误卡片，修改对应行并重新分析。打开新文件或恢复示例会清除比较基线。服务只监听本机，按 Ctrl+C 停止。
 
-## V6 网页多文件审查
+## 网页多文件审查
 
 在网页点击「折扣计算示例」，或选择 2–8 个不同名的 Python 文件。下拉框选择当前文件，点击「开始分析」。展开「跨文件同名定义」查看调用行和其他文件的定义片段。切换文件时保留编辑内容，清空复查基线和问答。重新选文件、载入示例或刷新会丢弃未保存的编辑。
 
@@ -109,4 +128,11 @@ def report(rows):
 
 默认无需密钥。启动前在环境中配置 CODE_AGENT_API_URL（例如服务的 /v1 基地址）、CODE_AGENT_API_KEY 和 CODE_AGENT_MODEL。程序不自动读取 .env。配置后完整源码、静态发现和近期摘要会发送到指定服务，请先移除敏感信息。模型不可用时界面显示本地结果。离线解释只列出结构，离线重构只提供规则建议。
 
-[设计与验证](docs/homework1-design.md) · [踩坑与实测复盘](docs/eval-notes.md) · [本地演示](demo-recheck.mp4)
+## 仓库说明
+
+- `backend/app/code_agent`：Agent、工具、模型接口和符号索引
+- `scripts`：命令行与本机网页
+- `homework1/homework1-code-agent.zip`：10 月 7 日的初版归档，当前版本以仓库源码为准
+- `registration-page`：第一次课后练习，与 CodeLens 无关
+
+[设计文档](docs/homework1-design.md) · [踩坑与实测复盘](docs/eval-notes.md) · [复查演示](demo-recheck.mp4) · [追问演示](demo-followup.mp4)

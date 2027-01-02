@@ -6,6 +6,13 @@ import json
 import sys
 from pathlib import Path
 
+if sys.version_info < (3, 10):
+    sys.exit(
+        "需要 Python 3.10 或更高版本，当前为 "
+        + sys.version.split()[0]
+        + "。请用 python3.12 -m venv .venv 重新创建虚拟环境。"
+    )
+
 from app.code_agent import CodeAgentRequest, CodeReviewAgent
 from app.code_agent.memory import ConversationMemory
 from app.code_agent.symbols import SymbolIndex

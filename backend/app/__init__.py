@@ -1,2 +1,2 @@
-"""CampusFlow application package."""
+"""Homework 1: Python code review agent."""
 
