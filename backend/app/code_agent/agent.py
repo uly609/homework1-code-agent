@@ -96,26 +96,41 @@ class CodeReviewAgent:
                         break
                     query = action.get("query")
                     tool = action.get("tool")
+                    query_tools = {"search_source", "find_symbol"}
+                    no_arg_tools = {"build_call_graph", "check_complexity", "run_doctest"}
                     if (
-                        tool not in ("search_source", "find_symbol")
+                        tool not in (query_tools | no_arg_tools)
                         or tool not in self.registry.names
                         or (tool == "find_symbol" and source_path is None)
                         or step == self.MAX_ROUNDS
-                        or not isinstance(query, str)
-                        or not 1 <= len(query.strip()) <= 100
-                        or any(
-                            o["query"] == query and o["tool"] == tool
-                            for o in observations
-                        )
                     ):
                         raise ValueError
-                    observations.append(
-                        {
-                            "tool": tool,
-                            "query": query,
-                            "result": execute(tool, query=query),
-                        }
-                    )
+                    if tool in query_tools:
+                        if (
+                            not isinstance(query, str)
+                            or not 1 <= len(query.strip()) <= 100
+                            or any(
+                                o.get("query") == query and o["tool"] == tool
+                                for o in observations
+                            )
+                        ):
+                            raise ValueError
+                        observations.append(
+                            {
+                                "tool": tool,
+                                "query": query,
+                                "result": execute(tool, query=query),
+                            }
+                        )
+                    else:
+                        if any(o["tool"] == tool for o in observations):
+                            raise ValueError
+                        observations.append(
+                            {
+                                "tool": tool,
+                                "result": execute(tool),
+                            }
+                        )
                 except (
                     CodeAgentProviderError,
                     ValueError,
@@ -185,7 +200,10 @@ class CodeReviewAgent:
             task + '。用中文，只返回 JSON {"answer":"结论"}，不要声称运行过代码。'
         )
         if not last:
-            instruction += '需要定位引用时可改为返回 {"tool":"search_source","query":"字面子串"}，不要重复。'
+            instruction += (
+                '需要补充证据时可改为返回 {"tool":"search_source","query":"字面子串"}、'
+                '{"tool":"build_call_graph"}、{"tool":"check_complexity"} 或 {"tool":"run_doctest"}，不要重复。'
+            )
         if source_path:
             instruction += "只报告当前文件相关问题，引用文件名和行号。跨文件同名结果是候选证据，不能推断必然调用。"
             if not last:

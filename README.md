@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/uly609/homework1-code-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/uly609/homework1-code-agent/actions/workflows/ci.yml)
 
-在编辑器里修改 Python 源码并重新检查，逐条对比新增、仍存在和已消除的问题，点击卡片直接定位行号。默认跑本地 AST 静态检查与工具调用（`read_source`、`analyze_python`、`search_source`、`find_symbol`），也支持通过本机 Codex CLI 或 OpenAI 兼容接口做多轮推理与追问。
+在编辑器里修改 Python 源码并重新检查，逐条对比新增、仍存在和已消除的问题，点击卡片直接定位行号。默认跑本地 14 条 AST 静态规则与工具调用（`read_source`、`analyze_python`、`search_source`、`find_symbol`、`build_call_graph`、`check_complexity`、`run_doctest`），支持导出 Markdown / SARIF 2.1.0 报告，也支持通过本机 Codex CLI、Antigravity CLI 或 OpenAI 兼容接口做多轮推理与追问。
 
 ![CodeLens 本机界面](docs/images/webui-review.png)
 
@@ -10,10 +10,10 @@
 
 | 评分项 | 实现 | 查看位置 |
 |---|---|---|
-| 功能完整性 40% | 单文件、多文件、目录和 Git 变更审查，修改后复查，连续追问，网页与命令行 | [快速运行](#快速运行)、[命令行和测试](#命令行和测试) |
-| Agent 架构 30% | 最多 4 轮的推理与工具循环、工具注册表、可替换模型、会话摘要、失败降级 | [`agent.py`](backend/app/code_agent/agent.py)、[`tools.py`](backend/app/code_agent/tools.py)、[`provider.py`](backend/app/code_agent/provider.py) |
-| 代码质量 20% | Pydantic 校验、类型标注、80 个离线测试、两个 Python 版本的 CI | [`backend/tests`](backend/tests/unit)、[CI](.github/workflows/ci.yml) |
-| 文档 10% | 架构图、循环图、错误处理、扩展方式和实测复盘 | [设计文档](docs/homework1-design.md)、[复盘](docs/eval-notes.md) |
+| 功能完整性 40% | 单文件、多文件、目录和 Git 变更审查，14 条 AST 规则，调用图与复杂度分析，Markdown/SARIF 导出，修改后复查，连续追问，网页与命令行 | [快速运行](#快速运行)、[命令行和测试](#命令行和测试) |
+| Agent 架构 30% | 最多 4 轮的推理与工具循环、6+1 工具注册表（含 `build_call_graph`、`check_complexity`、`run_doctest`）、可替换模型、会话摘要、失败降级 | [`agent.py`](backend/app/code_agent/agent.py)、[`tools.py`](backend/app/code_agent/tools.py)、[`callgraph.py`](backend/app/code_agent/callgraph.py) |
+| 代码质量 20% | Pydantic 校验、类型标注、99 个离线测试、22 例自动化 Benchmark、两个 Python 版本的 CI | [`backend/tests`](backend/tests/unit)、[评测报告](docs/benchmark.md)、[CI](.github/workflows/ci.yml) |
+| 文档 10% | 架构图、循环图、14 条规则表、错误处理、扩展方式和实测复盘 | [设计文档](docs/homework1-design.md)、[评测报告](docs/benchmark.md)、[复盘](docs/eval-notes.md) |
 
 ```mermaid
 flowchart LR
@@ -80,10 +80,14 @@ def average(total, count):
 
 ```bash
 PYTHONPATH=backend python scripts/homework1_code_agent.py --file examples/demo_review_target.py
+PYTHONPATH=backend python scripts/homework1_code_agent.py --file examples/demo_review_target.py --call-graph
+PYTHONPATH=backend python scripts/homework1_code_agent.py --file examples/demo_review_target.py --export-format sarif --out review.sarif
 PYTHONPATH=backend python scripts/homework1_code_agent.py --dir backend/app --json
+PYTHONPATH=backend python scripts/homework1_code_agent.py --dir backend/app --call-graph
 PYTHONPATH=backend python scripts/homework1_code_agent.py --dir . --git-diff
 PYTHONPATH=backend python scripts/homework1_code_agent.py --dir backend/app --find-symbol CodeReviewAgent
 PYTHONPATH=backend python scripts/homework1_code_agent.py --task explain --code 'def square(x): return x*x' --json
+PYTHONPATH=backend python scripts/run_benchmark.py --markdown-out docs/benchmark.md
 python -m pytest -q
 ```
 
@@ -135,4 +139,4 @@ def report(rows):
 - `homework1/homework1-code-agent.zip`：10 月 7 日的初版归档，当前版本以仓库源码为准
 - `registration-page`：第一次课后练习，与 CodeLens 无关
 
-[设计文档](docs/homework1-design.md) · [踩坑与实测复盘](docs/eval-notes.md) · [复查演示](demo-recheck.mp4) · [追问演示](demo-followup.mp4)
+[设计文档](docs/homework1-design.md) · [基准评测](docs/benchmark.md) · [踩坑与实测复盘](docs/eval-notes.md) · [复查演示](demo-recheck.mp4) · [追问演示](demo-followup.mp4)

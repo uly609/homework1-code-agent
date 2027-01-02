@@ -1,0 +1,134 @@
+[
+  {
+    "id": "pos_py001_syntax",
+    "category": "positive",
+    "code": "def broken(x:\n    return x\n",
+    "expected_rules": ["PY001"]
+  },
+  {
+    "id": "pos_py002_bare_except",
+    "category": "positive",
+    "code": "def parse(s):\n    try:\n        return int(s)\n    except:\n        return 0\n",
+    "expected_rules": ["PY002"]
+  },
+  {
+    "id": "pos_py003_mutable_default",
+    "category": "positive",
+    "code": "def append_item(x, bucket=[]):\n    bucket.append(x)\n    return bucket\n",
+    "expected_rules": ["PY003"]
+  },
+  {
+    "id": "pos_py004_eval",
+    "category": "positive",
+    "code": "def calc(expr):\n    return eval(expr)\n",
+    "expected_rules": ["PY004"]
+  },
+  {
+    "id": "pos_py005_div_zero",
+    "category": "positive",
+    "code": "def ratio(x):\n    return x / 0\n",
+    "expected_rules": ["PY005"]
+  },
+  {
+    "id": "pos_py006_tuple_assert",
+    "category": "positive",
+    "code": "def check(ok):\n    assert (ok, 'invalid')\n",
+    "expected_rules": ["PY006"]
+  },
+  {
+    "id": "pos_py007_is_literal",
+    "category": "positive",
+    "code": "def is_admin(role):\n    return role is 'admin'\n",
+    "expected_rules": ["PY007"]
+  },
+  {
+    "id": "pos_py008_high_complexity",
+    "category": "positive",
+    "code": "def route(a, b, c, d, e, f, g, h):\n    if a:\n        return 1\n    if b:\n        return 2\n    if c:\n        return 3\n    if d:\n        return 4\n    if e:\n        return 5\n    if f:\n        return 6\n    if g:\n        return 7\n    if h:\n        return 8\n    return 0\n",
+    "expected_rules": ["PY008"]
+  },
+  {
+    "id": "pos_py009_exec",
+    "category": "positive",
+    "code": "def run_code(src):\n    exec(src)\n",
+    "expected_rules": ["PY009"]
+  },
+  {
+    "id": "pos_py009_subprocess_shell",
+    "category": "positive",
+    "code": "import subprocess\ndef run_cmd(cmd):\n    return subprocess.run(cmd, shell=True)\n",
+    "expected_rules": ["PY009"]
+  },
+  {
+    "id": "pos_py009_pickle",
+    "category": "positive",
+    "code": "import pickle\ndef load_obj(raw):\n    return pickle.loads(raw)\n",
+    "expected_rules": ["PY009"]
+  },
+  {
+    "id": "pos_py010_hardcoded_secret",
+    "category": "positive",
+    "code": "API_KEY = 'sk-live-9876543210abcdef'\ndef key_len():\n    return len(API_KEY)\n",
+    "expected_rules": ["PY010"]
+  },
+  {
+    "id": "pos_py011_unused_import",
+    "category": "positive",
+    "code": "import json\ndef add(a, b):\n    return a + b\n",
+    "expected_rules": ["PY011"]
+  },
+  {
+    "id": "pos_py012_eq_none",
+    "category": "positive",
+    "code": "def missing(x):\n    return x == None\n",
+    "expected_rules": ["PY012"]
+  },
+  {
+    "id": "pos_py013_bare_open",
+    "category": "positive",
+    "code": "def read_first(path):\n    f = open(path, encoding='utf-8')\n    return f.readline()\n",
+    "expected_rules": ["PY013"]
+  },
+  {
+    "id": "pos_py014_silent_except_pass",
+    "category": "positive",
+    "code": "def safe_int(s):\n    try:\n        return int(s)\n    except ValueError:\n        pass\n    return 0\n",
+    "expected_rules": ["PY014"]
+  },
+  {
+    "id": "neg_clean_with_open",
+    "category": "negative",
+    "code": "def read_text(path):\n    with open(path, encoding='utf-8') as f:\n        return f.read()\n",
+    "expected_rules": []
+  },
+  {
+    "id": "neg_clean_is_none",
+    "category": "negative",
+    "code": "def missing(x):\n    return x is None\n",
+    "expected_rules": []
+  },
+  {
+    "id": "neg_clean_placeholder_secret",
+    "category": "negative",
+    "code": "API_KEY = 'changeme'\ndef get_key():\n    return API_KEY\n",
+    "expected_rules": []
+  },
+  {
+    "id": "neg_clean_future_import",
+    "category": "negative",
+    "code": "from __future__ import annotations\ndef add(a: int, b: int) -> int:\n    return a + b\n",
+    "expected_rules": []
+  },
+  {
+    "id": "neg_clean_assert_msg",
+    "category": "negative",
+    "code": "def check(ok):\n    assert ok, 'must be true'\n",
+    "expected_rules": []
+  },
+  {
+    "id": "neg_clean_subprocess_safe",
+    "category": "negative",
+    "code": "import subprocess\ndef run_ls():\n    return subprocess.run(['ls'], shell=False, check=True)\n",
+    "expected_rules": []
+  }
+]

@@ -26,7 +26,9 @@ flowchart TB
 |---|---|
 | `schemas.py` | 定义请求、工具结果、问题和轨迹。拒绝空白源码、超过 10 万字符的源码和未声明字段 |
 | `agent.py` | 控制循环、校验模型动作、合成结果、记录轨迹 |
-| `tools.py` | 工具注册与 AST 规则。未注册的工具返回 `TOOL_NOT_REGISTERED` |
+| `tools.py` | 工具注册与 14 条 AST 规则（`PY001`–`PY014`）、复杂度检查和受限 doctest 校验 |
+| `callgraph.py` | AST 函数调用图提取（单文件 Mermaid 与跨文件工作区调用边）与 McCabe 圈复杂度计算 |
+| `reporter.py` | 标准化 Markdown 报告与 SARIF 2.1.0 报告导出 |
 | `symbols.py` | 建立跨文件符号索引 |
 | `provider.py` | 统一在线接口、本机 CLI 和离线模式 |
 | `memory.py` | 按会话保存最近 12 条摘要，不保存源码 |
@@ -70,9 +72,12 @@ flowchart TD
 | 工具 | 调用方 | 作用与限制 |
 |---|---|---|
 | `read_source` | 程序固定调用 | 返回源码行数 |
-| `analyze_python` | 程序固定调用 | 解析 AST，返回问题和定义，不运行用户代码 |
+| `analyze_python` | 程序固定调用 | 解析 AST，执行 `PY001`–`PY014` 检查，不运行用户代码 |
 | `search_source` | 模型按需调用 | 在当前源码中按字面搜索，最多返回 30 个行号 |
 | `find_symbol` | 模型按需调用，仅多文件模式 | 查定义、导入和调用，最多返回 16 条。定义片段最多 12 行、800 字符 |
+| `build_call_graph` | 模型或 CLI/API 按需调用 | 提取函数/方法调用关系图、外部依赖与 Mermaid 流程图 |
+| `check_complexity` | 模型按需调用 | 统计每个函数的圈复杂度、最大嵌套深度与行数 |
+| `run_doctest` | 模型按需调用 | 在 2 秒超时隔离子进程中运行 `>>>` doctest；命中 `PY001`/`PY004`/`PY009` 时由安全守卫拒绝执行 |
 
 模型只能提交查询词，不能传入文件路径或替换源码，因此无法借工具读取扫描范围外的文件。
 
@@ -87,6 +92,13 @@ flowchart TD
 | PY005 | 字面零除数 | 对比 `1 / 0` 和 `1 / 2` |
 | PY006 | assert 检查非空元组 | 对比 `assert (ok, msg)` 和 `assert ok, msg` |
 | PY007 | 用 is 比较数值或字符串字面量 | 对比 `x is 1` 与 `x == 1` |
+| PY008 | 函数圈复杂度 >= 8 或超过 45 行 | 拆分多分支函数后复查 |
+| PY009 | `exec()`、`subprocess(..., shell=True)`、`pickle.load(s)`、`os.system()` | 对比 `subprocess.run([...], shell=False)` |
+| PY010 | 硬编码敏感凭据字面量 | 对比占位符与真实密钥字面量 |
+| PY011 | 未使用的顶层 `import` / `from ... import` | 移除未使用导入后复查 |
+| PY012 | 使用 `==` / `!=` 比较 `None` | 对比 `x == None` 与 `x is None` |
+| PY013 | 裸 `open(...)` 未使用 `with` 上下文 | 对比 `with open(...) as f:` |
+| PY014 | 显式异常类型后的空 `except ...: pass` | 补充日志或处理逻辑后复查 |
 
 规则采用语法启发式，无法推断变量取值、名称遮蔽或自定义运算符。
 
@@ -117,7 +129,7 @@ flowchart TD
 
 ## 6. 安全边界
 
-- 被审查的代码只解析，不导入、不运行。
+- 默认静态审查只解析 AST，不导入、不运行用户代码；仅当在线模型显式调用 `run_doctest` 且源码未命中 `PY001`/`PY004`/`PY009` 安全守卫时，才在 2 秒超时隔离子进程中执行 doctest。
 - 网页服务只监听 `127.0.0.1`。POST 请求校验 Host、Origin、类型和大小。
 - 网页请求不按文件名读取磁盘，也不写回原文件。页面用文本节点显示结果。
 - Codex CLI 在临时目录中以只读方式运行，并关闭命令执行、插件和联网搜索。
@@ -137,21 +149,22 @@ flowchart TD
 PYTHONPATH=backend CODE_AGENT_PROVIDER=offline python -m pytest -q
 ```
 
-共 80 个用例，不依赖在线服务。GitHub Actions 在 Python 3.10 和 3.12 上运行。
+共 99 个用例（分布在 8 个测试文件中），不依赖在线服务。GitHub Actions 在 Python 3.10 和 3.12 上运行。
 
 | 测试文件 | 覆盖内容 |
 |---|---|
 | `test_homework1_code_agent.py`、`test_review.py` | 规则、模型循环、重试、降级、会话隔离 |
-| `test_recheck.py` | 新规则与问题指纹 |
+| `test_recheck.py` | 复查与问题指纹 |
 | `test_cli_provider.py` | 本机 CLI 成功、失败和输出清理 |
 | `test_symbols.py`、`test_workspace.py` | 符号索引、目录扫描、Git 变更 |
 | `test_project_review.py` | 多文件关联、同名定义和输入限制 |
+| `test_extended_capabilities.py` | `PY008`–`PY014` 规则、调用图、复杂度、受限 doctest、Markdown/SARIF 报告与 CLI 导出 |
 
 真实模型的实测过程见[复盘记录](eval-notes.md)。在 `examples/order_review` 中，静态规则没有命中，模型通过 `find_symbol` 查到折扣函数返回小数，指出结算函数重复除以 100。这是单次实测，不代表模型每次都会主动查询。
 
 ## 9. 已知限制
 
-- 只审查 Python，静态规则覆盖 7 类问题。
+- 只审查 Python，静态规则覆盖 14 类问题（`PY001`–`PY014`）。
 - 符号索引按名称匹配，不做类型推断，也不能确认动态调用关系。
 - 离线模式只有静态结论，不能追问。
 - 长代码可能超过所选模型的上下文窗口。

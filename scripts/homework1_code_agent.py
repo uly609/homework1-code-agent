@@ -14,7 +14,9 @@ if sys.version_info < (3, 10):
     )
 
 from app.code_agent import CodeAgentRequest, CodeReviewAgent
+from app.code_agent.callgraph import extract_call_graph, extract_workspace_call_graph
 from app.code_agent.memory import ConversationMemory
+from app.code_agent.reporter import render_markdown_report, render_sarif_report
 from app.code_agent.symbols import SymbolIndex
 from app.code_agent.workspace import (
     git_changed_python_files,
@@ -46,6 +48,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="With --dir, list cross-file references of a Python identifier",
     )
     parser.add_argument(
+        "--call-graph",
+        action="store_true",
+        help="Output AST function call graph (Mermaid or JSON with --json)",
+    )
+    parser.add_argument(
+        "--export-format",
+        choices=("markdown", "sarif"),
+        help="Export review report in Markdown or SARIF 2.1.0 format",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        help="Optional output file path for exported report",
+    )
+    parser.add_argument(
         "--max-files", type=int, default=40, help="Max files scanned in --dir mode"
     )
     parser.add_argument("--session", default="homework-cli")
@@ -58,6 +75,28 @@ async def run(args: argparse.Namespace) -> int:
     if args.dir is not None:
         if not args.dir.is_dir():
             raise RuntimeError(f"目录不存在：{args.dir}")
+        if args.call_graph:
+            base = args.dir.resolve()
+            limit = max(1, min(100, args.max_files))
+            files = (
+                git_changed_python_files(base)[:limit]
+                if args.git_diff
+                else list_python_files(base, limit)
+            )
+            sources, skipped = read_sources(base, files)
+            graph = extract_workspace_call_graph(sources)
+            graph["skipped"] = skipped
+            if args.as_json:
+                print(json.dumps(graph, ensure_ascii=False, indent=2))
+            else:
+                print(
+                    f"工作区调用图：解析 {graph['files']} 个文件，共 {len(graph['nodes'])} 个函数/方法，"
+                    f"{len(graph['edges'])} 条调用边（跨文件 {graph['cross_file_edges']} 条）。"
+                )
+                for edge in graph["edges"][:50]:
+                    tag = "[跨文件]" if edge["cross_file"] else "[文件内]"
+                    print(f"- {tag} {edge['caller']} -> {edge['callee']} (L{edge['line']})")
+            return 0
         if args.find_symbol:
             base = args.dir.resolve()
             limit = max(1, min(100, args.max_files))
@@ -101,7 +140,9 @@ async def run(args: argparse.Namespace) -> int:
             print(
                 f"目录扫描完成（{summary['mode']}）：共检查 {summary['files_scanned']} 个文件，"
                 f"静态检查发现 {summary['total_issues']} 个问题"
-                f"（error {summary['severity_counts']['error']}，warning {summary['severity_counts']['warning']}）。"
+                f"（error {summary['severity_counts']['error']}，"
+                f"warning {summary['severity_counts']['warning']}，"
+                f"info {summary['severity_counts'].get('info', 0)}）。"
             )
             if summary["skipped"]:
                 print("已跳过：", summary["skipped"])
@@ -128,11 +169,45 @@ async def run(args: argparse.Namespace) -> int:
         return 0
 
     code = args.code
+    filename = "inline.py"
     if args.file is not None:
         code = args.file.read_text(encoding="utf-8")
+        filename = args.file.name
+    if args.call_graph:
+        graph = extract_call_graph(code or "")
+        output_text = (
+            json.dumps(graph, ensure_ascii=False, indent=2)
+            if args.as_json
+            else graph["mermaid"]
+        )
+        if args.out is not None:
+            args.out.write_text(output_text + "\n", encoding="utf-8")
+        else:
+            print(output_text)
+        return 0
     request = CodeAgentRequest(task=args.task, code=code or "", session_id=args.session)
     agent = CodeReviewAgent(memory=ConversationMemory(args.memory))
     response = await agent.run(request)
+    if args.export_format == "markdown":
+        call_graph = None
+        try:
+            call_graph = extract_call_graph(code or "")
+        except SyntaxError:
+            call_graph = None
+        rendered = render_markdown_report(response, filename=filename, call_graph=call_graph)
+        if args.out is not None:
+            args.out.write_text(rendered, encoding="utf-8")
+        else:
+            print(rendered, end="")
+        return 0
+    if args.export_format == "sarif":
+        sarif = render_sarif_report(response, filename=filename)
+        rendered = json.dumps(sarif, ensure_ascii=False, indent=2)
+        if args.out is not None:
+            args.out.write_text(rendered + "\n", encoding="utf-8")
+        else:
+            print(rendered)
+        return 0
     if args.as_json:
         print(response.model_dump_json(indent=2))
     else:
@@ -153,7 +228,7 @@ def main() -> int:
     args = build_parser().parse_args()
     try:
         return asyncio.run(run(args))
-    except (OSError, UnicodeError, ValidationError, RuntimeError, ValueError) as exc:
+    except (OSError, UnicodeError, ValidationError, RuntimeError, ValueError, SyntaxError) as exc:
         if isinstance(exc, ValidationError):
             message = "请检查源码（非空，最多 100000 字符）和会话名称（1–100 字符）"
         else:
