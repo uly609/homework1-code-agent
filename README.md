@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/uly609/homework1-code-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/uly609/homework1-code-agent/actions/workflows/ci.yml)
 
-在编辑器里修改 Python 源码并重新检查，逐条对比新增、仍存在和已消除的问题，点击卡片直接定位行号。默认跑本地 14 条 AST 静态规则与工具调用（`read_source`、`analyze_python`、`search_source`、`find_symbol`、`build_call_graph`、`check_complexity`、`run_doctest`），支持导出 Markdown / SARIF 2.1.0 报告，也支持通过本机 Codex CLI、Antigravity CLI 或 OpenAI 兼容接口做多轮推理与追问。
+在编辑器里修改 Python 源码并重新检查，逐条对比新增、仍存在和已消除的问题，点击卡片直接定位行号。默认跑本地 14 条 AST 静态规则与 8 工具注册表（`read_source`、`analyze_python`、`search_source`、`find_symbol`、`build_call_graph`、`check_complexity`、`run_doctest`、`generate_unit_tests`），支持导出 Markdown / SARIF 2.1.0 / HTML 报告，也支持通过本机 Codex CLI、Antigravity CLI 或 OpenAI 兼容接口做多轮推理与追问。
 
 ![CodeLens 本机界面](docs/images/webui-review.png)
 
@@ -10,10 +10,10 @@
 
 | 评分项 | 实现 | 查看位置 |
 |---|---|---|
-| 功能完整性 40% | 单文件、多文件、目录和 Git 变更审查，14 条 AST 规则，调用图与复杂度分析，Markdown/SARIF 导出，修改后复查，连续追问，网页与命令行 | [快速运行](#快速运行)、[命令行和测试](#命令行和测试) |
-| Agent 架构 30% | 最多 4 轮的推理与工具循环、6+1 工具注册表（含 `build_call_graph`、`check_complexity`、`run_doctest`）、可替换模型、会话摘要、失败降级 | [`agent.py`](backend/app/code_agent/agent.py)、[`tools.py`](backend/app/code_agent/tools.py)、[`callgraph.py`](backend/app/code_agent/callgraph.py) |
-| 代码质量 20% | Pydantic 校验、类型标注、99 个离线测试、22 例自动化 Benchmark、两个 Python 版本的 CI | [`backend/tests`](backend/tests/unit)、[评测报告](docs/benchmark.md)、[CI](.github/workflows/ci.yml) |
-| 文档 10% | 架构图、循环图、14 条规则表、错误处理、扩展方式和实测复盘 | [设计文档](docs/homework1-design.md)、[评测报告](docs/benchmark.md)、[复盘](docs/eval-notes.md) |
+| 功能完整性 40% | 单文件、多文件、目录和 Git 变更审查，14 条 AST 规则，`review`/`explain`/`refactor`/`testgen` 四类任务，调用图与质量评分卡，Markdown/SARIF/HTML 导出，修改后复查与连续追问 | [快速运行](#快速运行)、[命令行和测试](#命令行和测试)、[`run_demo.sh`](run_demo.sh) |
+| Agent 架构 30% | 最多 4 轮推理与工具循环、8 工具注册表（含 `build_call_graph`、`check_complexity`、`run_doctest`、`generate_unit_tests`）、可替换模型、会话摘要、失败降级 | [`agent.py`](backend/app/code_agent/agent.py)、[`tools.py`](backend/app/code_agent/tools.py)、[`testgen.py`](backend/app/code_agent/testgen.py) |
+| 代码质量 20% | Pydantic 校验、类型标注、128 个离线测试（9 个文件）、22 例自动化 Benchmark、Dockerfile 与双 Python 版本 CI | [`backend/tests`](backend/tests/unit)、[评测报告](docs/benchmark.md)、[CI](.github/workflows/ci.yml) |
+| 文档 10% | 架构图、循环图、14 条规则表、API 契约、质量评分模型与实测复盘 | [设计文档](docs/homework1-design.md)、[架构与 API](docs/architecture-and-api.md)、[评测报告](docs/benchmark.md) |
 
 ```mermaid
 flowchart LR
@@ -91,7 +91,7 @@ PYTHONPATH=backend python scripts/run_benchmark.py --markdown-out docs/benchmark
 python -m pytest -q
 ```
 
-任务支持 review、explain、refactor；也支持 `--dir` 目录批量扫描、`--git-diff` 只审 Git 变更文件，以及 `--find-symbol` 跨文件追踪符号引用。用 --session 区分会话，--memory 设置本地摘要文件。静态规则命中时程序仍正常退出，输入或工具异常返回 2。
+任务支持 review、explain、refactor、testgen；也支持 `--dir` 目录批量扫描、`--git-diff` 只审 Git 变更文件、`--call-graph` 调用图提取、`--export-format markdown|sarif|html` 报告导出，以及 `--find-symbol` 跨文件追踪符号引用。用 --session 区分会话，--memory 设置本地摘要文件。静态规则命中时程序仍正常退出，输入或工具异常返回 2。
 
 ## 通过本机 Codex CLI / Antigravity CLI 调用模型
 
@@ -139,4 +139,4 @@ def report(rows):
 - `homework1/homework1-code-agent.zip`：10 月 7 日的初版归档，当前版本以仓库源码为准
 - `registration-page`：第一次课后练习，与 CodeLens 无关
 
-[设计文档](docs/homework1-design.md) · [基准评测](docs/benchmark.md) · [踩坑与实测复盘](docs/eval-notes.md) · [复查演示](demo-recheck.mp4) · [追问演示](demo-followup.mp4)
+[设计文档](docs/homework1-design.md) · [架构与 API](docs/architecture-and-api.md) · [基准评测](docs/benchmark.md) · [踩坑与实测复盘](docs/eval-notes.md) · [复查演示](demo-recheck.mp4) · [追问演示](demo-followup.mp4)

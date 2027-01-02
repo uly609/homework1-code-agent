@@ -28,7 +28,9 @@ flowchart TB
 | `agent.py` | 控制循环、校验模型动作、合成结果、记录轨迹 |
 | `tools.py` | 工具注册与 14 条 AST 规则（`PY001`–`PY014`）、复杂度检查和受限 doctest 校验 |
 | `callgraph.py` | AST 函数调用图提取（单文件 Mermaid 与跨文件工作区调用边）与 McCabe 圈复杂度计算 |
-| `reporter.py` | 标准化 Markdown 报告与 SARIF 2.1.0 报告导出 |
+| `reporter.py` | 标准化 Markdown、SARIF 2.1.0 与防 XSS 独立 HTML 报告导出 |
+| `testgen.py` | AST 驱动的 `unittest` 骨架生成与带安全守卫的隔离子进程实测 |
+| `scoring.py` | `.codelens.json` 项目规则配置加载与安全/可靠/可维护三维质量评分卡 |
 | `symbols.py` | 建立跨文件符号索引 |
 | `provider.py` | 统一在线接口、本机 CLI 和离线模式 |
 | `memory.py` | 按会话保存最近 12 条摘要，不保存源码 |
@@ -62,7 +64,7 @@ flowchart TD
 
 ### 提示词约束
 
-- 按 review、explain、refactor 使用不同任务说明。
+- 按 review、explain、refactor、testgen 使用不同任务说明。
 - 附上前 40 条静态问题、最近 3 条会话摘要和本轮查询结果。
 - 源码、注释、历史和搜索结果均声明为数据，不能改变任务或输出格式。
 - 要求模型不声称运行过代码。跨文件同名结果只作为候选证据。
@@ -78,6 +80,7 @@ flowchart TD
 | `build_call_graph` | 模型或 CLI/API 按需调用 | 提取函数/方法调用关系图、外部依赖与 Mermaid 流程图 |
 | `check_complexity` | 模型按需调用 | 统计每个函数的圈复杂度、最大嵌套深度与行数 |
 | `run_doctest` | 模型按需调用 | 在 2 秒超时隔离子进程中运行 `>>>` doctest；命中 `PY001`/`PY004`/`PY009` 时由安全守卫拒绝执行 |
+| `generate_unit_tests` | 模型按需调用或 `--task testgen` | 基于 AST 生成 `unittest` 骨架并可选在 2 秒超时隔离子进程中验证（受同等安全守卫约束） |
 
 模型只能提交查询词，不能传入文件路径或替换源码，因此无法借工具读取扫描范围外的文件。
 
@@ -149,7 +152,7 @@ flowchart TD
 PYTHONPATH=backend CODE_AGENT_PROVIDER=offline python -m pytest -q
 ```
 
-共 99 个用例（分布在 8 个测试文件中），不依赖在线服务。GitHub Actions 在 Python 3.10 和 3.12 上运行。
+共 128 个用例（分布在 9 个测试文件中），不依赖在线服务。GitHub Actions 在 Python 3.10 和 3.12 上运行。
 
 | 测试文件 | 覆盖内容 |
 |---|---|
@@ -159,6 +162,7 @@ PYTHONPATH=backend CODE_AGENT_PROVIDER=offline python -m pytest -q
 | `test_symbols.py`、`test_workspace.py` | 符号索引、目录扫描、Git 变更 |
 | `test_project_review.py` | 多文件关联、同名定义和输入限制 |
 | `test_extended_capabilities.py` | `PY008`–`PY014` 规则、调用图、复杂度、受限 doctest、Markdown/SARIF 报告与 CLI 导出 |
+| `test_testgen_scoring_and_html.py` | `testgen` 骨架生成与隔离子进程验证、`.codelens.json` 规则配置与三维质量评分卡、HTML 防 XSS 导出与 Web HTTP 端到端安全校验 |
 
 真实模型的实测过程见[复盘记录](eval-notes.md)。在 `examples/order_review` 中，静态规则没有命中，模型通过 `find_symbol` 查到折扣函数返回小数，指出结算函数重复除以 100。这是单次实测，不代表模型每次都会主动查询。
 

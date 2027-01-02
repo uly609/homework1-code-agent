@@ -66,7 +66,7 @@ class CodeReviewAgent:
         source = execute("read_source")
         analysis = execute("analyze_python")
         issues = [CodeIssue.model_validate(item) for item in analysis["issues"]]
-        answer = self._offline(request.task, source, analysis, issues)
+        answer = self._offline(request.task, {**source, "_code": request.code}, analysis, issues)
         observations: list[dict] = []
         if isinstance(self.provider, FakeCodeAgentProvider):
             degraded.append("fake_code_agent_provider")
@@ -97,7 +97,12 @@ class CodeReviewAgent:
                     query = action.get("query")
                     tool = action.get("tool")
                     query_tools = {"search_source", "find_symbol"}
-                    no_arg_tools = {"build_call_graph", "check_complexity", "run_doctest"}
+                    no_arg_tools = {
+                        "build_call_graph",
+                        "check_complexity",
+                        "run_doctest",
+                        "generate_unit_tests",
+                    }
                     if (
                         tool not in (query_tools | no_arg_tools)
                         or tool not in self.registry.names
@@ -189,6 +194,7 @@ class CodeReviewAgent:
             "review": "排查静态规则遗漏的逻辑错误，指出行号、触发条件和修复办法",
             "explain": "解释输入、控制流程、返回值和边界情况",
             "refactor": "说明重构理由，给出保持行为的修改示例及验证方法",
+            "testgen": "针对关键函数和边界条件设计 unittest 单元测试用例，指出需重点覆盖的异常分支",
         }[request.task]
         if request.follow_up:
             task = (
@@ -202,7 +208,8 @@ class CodeReviewAgent:
         if not last:
             instruction += (
                 '需要补充证据时可改为返回 {"tool":"search_source","query":"字面子串"}、'
-                '{"tool":"build_call_graph"}、{"tool":"check_complexity"} 或 {"tool":"run_doctest"}，不要重复。'
+                '{"tool":"build_call_graph"}、{"tool":"check_complexity"}、'
+                '{"tool":"run_doctest"} 或 {"tool":"generate_unit_tests"}，不要重复。'
             )
         if source_path:
             instruction += "只报告当前文件相关问题，引用文件名和行号。跨文件同名结果是候选证据，不能推断必然调用。"
@@ -234,6 +241,17 @@ class CodeReviewAgent:
     ) -> str:
         if not analysis["syntax_valid"]:
             return "请先修复语法错误，再进行结构分析。"
+        if task == "testgen":
+            from app.code_agent.testgen import generate_unittest_suite
+
+            code_src = source.get("_code")
+            names = [s["name"] for s in analysis["symbols"][:15] if s["kind"] in ("FunctionDef", "AsyncFunctionDef")]
+            if isinstance(code_src, str) and code_src.strip():
+                suite = generate_unittest_suite(code_src)
+                return f"已为 {suite['function_count']} 个函数生成可执行 unittest 骨架：\n\n```python\n{suite['test_code'].strip()}\n```"
+            if not names:
+                return "当前源码未定义顶层函数，可补充模块导入与主入口测试。"
+            return "离线模式已识别待测函数：" + "、".join(names) + "。"
         if task == "explain":
             names = [
                 f"{s['name']}（第 {s['line']} 行）" for s in analysis["symbols"][:15]

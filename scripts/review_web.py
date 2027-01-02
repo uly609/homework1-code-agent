@@ -18,7 +18,7 @@ from app.code_agent import CodeAgentRequest, CodeReviewAgent
 from app.code_agent.callgraph import extract_call_graph
 from app.code_agent.memory import ConversationMemory
 from app.code_agent.project_review import ProjectReview, review_buffers
-from app.code_agent.reporter import render_markdown_report, render_sarif_report
+from app.code_agent.reporter import render_html_report, render_markdown_report, render_sarif_report
 from app.code_agent.provider import (
     AntigravityCLIProvider,
     CodexCLIProvider,
@@ -59,10 +59,13 @@ class ReviewHandler(BaseHTTPRequestHandler):
         self.send_body(page.replace("{{mode}}", mode).encode(), "text/html")
 
     def do_POST(self):
-        host = f"127.0.0.1:{self.server.server_port}"
+        host = self.headers.get("Host") or ""
+        expected_host = f"127.0.0.1:{self.server.server_port}"
+        bind_host = self.server.server_address[0]
+        host_ok = (host == expected_host) if bind_host == "127.0.0.1" else bool(host)
         if (
             self.path not in {"/review", "/project", "/call-graph", "/export"}
-            or self.headers.get("Host") != host
+            or not host_ok
             or self.headers.get("Origin") != "http://" + host
             or self.headers.get_content_type() != "application/json"
         ):
@@ -96,6 +99,9 @@ class ReviewHandler(BaseHTTPRequestHandler):
                 if fmt == "sarif":
                     sarif = render_sarif_report(result, filename=filename)
                     return self.send_body(json.dumps(sarif, ensure_ascii=False, indent=2).encode())
+                if fmt == "html":
+                    html_doc = render_html_report(result, filename=filename)
+                    return self.send_body(html_doc.encode(), mime="text/html")
                 graph = None
                 try:
                     graph = extract_call_graph(req.code)
@@ -115,8 +121,9 @@ class ReviewHandler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1", args.port), ReviewHandler) as server:
-        print(f"http://127.0.0.1:{server.server_port}", flush=True)
+    with ThreadingHTTPServer((args.host, args.port), ReviewHandler) as server:
+        print(f"http://{args.host}:{server.server_port}", flush=True)
         server.serve_forever()

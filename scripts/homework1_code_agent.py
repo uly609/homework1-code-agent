@@ -16,7 +16,7 @@ if sys.version_info < (3, 10):
 from app.code_agent import CodeAgentRequest, CodeReviewAgent
 from app.code_agent.callgraph import extract_call_graph, extract_workspace_call_graph
 from app.code_agent.memory import ConversationMemory
-from app.code_agent.reporter import render_markdown_report, render_sarif_report
+from app.code_agent.reporter import render_html_report, render_markdown_report, render_sarif_report
 from app.code_agent.symbols import SymbolIndex
 from app.code_agent.workspace import (
     git_changed_python_files,
@@ -30,7 +30,7 @@ from pydantic import ValidationError
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Homework 1 code-review Agent")
     parser.add_argument(
-        "--task", choices=("review", "explain", "refactor"), default="review"
+        "--task", choices=("review", "explain", "refactor", "testgen"), default="review"
     )
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--file", type=Path, help="Python source file to inspect")
@@ -54,8 +54,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--export-format",
-        choices=("markdown", "sarif"),
-        help="Export review report in Markdown or SARIF 2.1.0 format",
+        choices=("markdown", "sarif", "html"),
+        help="Export review report in Markdown, SARIF 2.1.0, or standalone HTML format",
     )
     parser.add_argument(
         "--out",
@@ -207,6 +207,13 @@ async def run(args: argparse.Namespace) -> int:
             args.out.write_text(rendered + "\n", encoding="utf-8")
         else:
             print(rendered)
+        return 0
+    if args.export_format == "html":
+        rendered = render_html_report(response, filename=filename)
+        if args.out is not None:
+            args.out.write_text(rendered, encoding="utf-8")
+        else:
+            print(rendered, end="")
         return 0
     if args.as_json:
         print(response.model_dump_json(indent=2))

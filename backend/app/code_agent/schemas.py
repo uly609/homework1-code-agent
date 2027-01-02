@@ -21,7 +21,7 @@ class FollowUp(BaseModel):
 class CodeAgentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    task: Literal["review", "explain", "refactor"] = "review"
+    task: Literal["review", "explain", "refactor", "testgen"] = "review"
     code: str = Field(min_length=1, max_length=100_000)
     follow_up: FollowUp | None = None
     language: Literal["python"] = "python"

@@ -9,6 +9,7 @@ from typing import Any
 from app.code_agent.agent import CodeReviewAgent
 from app.code_agent.memory import ConversationMemory
 from app.code_agent.schemas import CodeAgentRequest
+from app.code_agent.scoring import ProjectRuleConfig, filter_issues
 from app.code_agent.symbols import SymbolIndex
 from app.code_agent.tools import build_registry
 
@@ -142,25 +143,27 @@ async def review_workspace(
     file_reports: list[dict[str, Any]] = []
     total_issues = 0
     severity_counts = {"error": 0, "warning": 0, "info": 0}
+    rule_cfg = ProjectRuleConfig.load(base)
 
     for rel, code in sources.items():
         resp = await agent.run(
             CodeAgentRequest(task=task, code=code, session_id=f"ws:{rel[:80]}"),
             source_path=rel,
         )
-        for iss in resp.issues:
+        filtered = filter_issues(resp.issues, rule_cfg)
+        for iss in filtered:
             severity_counts[iss.severity] = severity_counts.get(iss.severity, 0) + 1
-        total_issues += len(resp.issues)
+        total_issues += len(filtered)
         file_reports.append(
             {
                 "file": rel,
-                "issue_count": len(resp.issues),
+                "issue_count": len(filtered),
                 "answer": resp.answer,
                 "tools": [t.tool_name for t in resp.tool_results],
                 "evidence": [
                     t.data for t in resp.tool_results if t.tool_name == "find_symbol"
                 ],
-                "issues": [iss.model_dump(mode="json") for iss in resp.issues],
+                "issues": [iss.model_dump(mode="json") for iss in filtered],
                 "degraded_mode": resp.degraded_mode,
             }
         )

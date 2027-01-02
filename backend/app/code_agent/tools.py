@@ -578,6 +578,20 @@ def run_doctest(arguments: dict[str, Any]) -> ToolResult:
             )
 
 
+def generate_unit_tests(arguments: dict[str, Any]) -> ToolResult:
+    """Generate a deterministic unittest suite from AST and optionally verify it in isolation."""
+    from app.code_agent.testgen import generate_unittest_suite, run_generated_tests
+
+    code = arguments.get("code")
+    if not isinstance(code, str) or not code.strip():
+        raise ValueError("code must be a non-empty string")
+    suite = generate_unittest_suite(code)
+    verify = bool(arguments.get("verify", False))
+    if verify:
+        suite["verification"] = run_generated_tests(code, suite["test_code"])
+    return ToolResult(tool_name="generate_unit_tests", success=True, data=suite)
+
+
 def build_registry() -> ToolRegistry:
     registry = ToolRegistry()
     registry.register("read_source", read_source)
@@ -586,4 +600,5 @@ def build_registry() -> ToolRegistry:
     registry.register("build_call_graph", build_call_graph)
     registry.register("check_complexity", check_complexity)
     registry.register("run_doctest", run_doctest)
+    registry.register("generate_unit_tests", generate_unit_tests)
     return registry
