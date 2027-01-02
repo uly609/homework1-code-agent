@@ -1,104 +1,486 @@
 <!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CodeLens · Python 代码审查工作台</title>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>CodeLens · Python 代码审查与测试生成工作台</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;max-width:1480px;padding:0 4vw 36px;background:#f4f6f9;color:#17243a;font:15px/1.6 system-ui,sans-serif}
-header,nav,.bar,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-header{height:72px;border-bottom:1px solid #dae1ea}b{font-size:20px;letter-spacing:-.5px}
-i{font:700 15px monospace;background:#254edb;color:white;border-radius:9px;padding:7px 9px;margin-right:10px}
-small,summary,footer{font-size:13px;color:#627188}small{color:#157159}
-h1{font-size:26px;letter-spacing:-.6px;margin:0}nav{margin:20px 0 14px}
-button,label,select{cursor:pointer;border:1px solid #dae1ea;border-radius:8px;background:white;padding:8px 13px;font:inherit;color:inherit}
-button:hover,label:hover{border-color:#315adb}button:disabled{opacity:.55;cursor:not-allowed}
-#run{background:#254edb;color:white;border-color:#254edb;font-weight:600;padding-inline:22px}
-#dashboard{margin:0 0 16px;display:grid;gap:12px}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-.kpi{background:white;border:1px solid #dfe4ec;border-radius:12px;padding:12px 16px;box-shadow:0 2px 8px #18306008}
-.kpi span{display:block;font-size:12px;color:#64748b;margin-bottom:2px}
-.kpi strong{font-size:24px;letter-spacing:-.5px;color:#0f172a}
-.kpi.grade-A strong{color:#0b7a53}.kpi.grade-B strong{color:#1d4ed8}.kpi.grade-C strong{color:#b45309}.kpi.grade-D strong{color:#b91c1c}
-#pipeline{background:#eef4ff;border:1px solid #cfe0ff;border-radius:10px;padding:8px 14px;font:13px/1.6 ui-monospace,monospace;color:#1e3a8a;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
-main{display:grid;grid-template-columns:1.08fr 1fr;gap:18px;align-items:start}
-main>section{min-width:0;overflow:hidden;background:white;border:1px solid #dfe4ec;border-radius:14px;box-shadow:0 4px 15px #18306006}
-.bar,footer{padding:12px 18px}.bar{min-height:58px;border-bottom:1px solid #e6eaf1;font-weight:600;gap:6px}
-.bar button,.bar label{font-size:12.5px;padding:5px 9px;font-weight:500}
-.export-group{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.editor{display:flex;background:#142036;height:clamp(360px,52vh,680px);padding:16px 0}
-textarea,#lines{font:14px/24px ui-monospace,monospace;tab-size:4;border:none;resize:none;margin:0;padding:0;background:none;color:#dce9ff;outline:none}
-textarea{flex:1;min-width:0;padding:0 14px;white-space:pre}#lines{overflow:hidden;text-align:right;color:#8497b7;padding:0 12px;border-right:1px solid #344159;min-width:46px}
-#out{padding:16px 20px;overflow:auto;max-height:calc(clamp(360px,52vh,680px) + 54px)}
-#answer{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 12px;font-size:14px}
-.issue{text-align:left;display:block;width:100%;margin:10px 0 6px;padding:12px 14px;font-size:14px;overflow-wrap:anywhere}
-.issue strong{color:#ac5806;font:600 13px monospace;display:block;margin-bottom:5px}
-.error strong{color:#c3283b}.info strong{color:#0369a1}
-.issue span{color:#60728a;display:block;margin-top:4px}
-summary{cursor:pointer;font-weight:600;color:#1e3a8a}
-#trace{color:#536681;font:12.5px/1.9 monospace;white-space:pre-wrap;margin-top:6px}
-#mode{color:#355ccd;font-size:12.5px;font-weight:600}#file{max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.drawer{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;margin:10px 0}
-.cg-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
-.cg-table th,.cg-table td{border-bottom:1px solid #e2e8f0;padding:5px 8px;text-align:left}
-.cg-edges{font:12.5px/1.7 ui-monospace,monospace;color:#334155;margin:8px 0 0;white-space:pre-wrap}
-#history{padding:14px 20px;background:#f8fafc;border-top:1px solid #dde4ee}
-#chart{display:flex;gap:5px;margin-top:8px;align-items:end;height:60px}
-#chart span{flex:1;display:flex;flex-direction:column;max-width:50px;font-size:12px;text-align:center}
-#chart em{display:block;background:#5477ea;border-radius:4px 4px 0 0;min-height:3px}
-#chart span:last-child em{background:#0a8976}
-#delta{font-size:13.5px;color:#136b61;margin-bottom:6px}
-#diff{margin:10px 0}#diff pre,.snippet{white-space:pre-wrap;overflow-wrap:anywhere;display:block;font:13px/1.55 monospace;background:#edf3fa;border-radius:6px;padding:7px 9px;margin:5px 0}
-#before{background:#fff0ed!important;color:#9e3027}#after{background:#e2f6ed!important;color:#0b6342}
-.note{display:flex;gap:6px;align-items:center;margin:0 0 12px}
-.note input{min-width:0;flex:1;padding:7px 9px;border:1px solid #ced7e3;border-radius:6px;font-size:13px}
-.note button{font-size:12.5px;padding:5px 9px;color:#445680}
-.muted{background:#f6f8fc;color:#536480}
-#gone{font-size:13.5px;color:#326f69;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:8px}
-#issues{margin-bottom:10px}#history button{font-size:12px;padding:3px 7px;float:right}
-[hidden]{display:none!important}#answer:empty{margin:0}
-#follow{border-top:1px solid #e2e8f0;padding:14px 18px;background:#f8faff}
-#dialogue{max-height:260px;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}
-#dialogue p{margin:8px 0 12px;font-size:14px}
-#dialogue .question{background:#e5efff;color:#204b9e;border-radius:10px;padding:8px 12px;margin-left:8%}
-#ask{display:flex;gap:8px;margin-top:10px}
-#question{min-width:0;flex:1;border:1px solid #cbd6e8;border-radius:8px;padding:9px;font:inherit}
-#ask button{background:#254edb;color:white}#prompts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-#prompts button{font-size:12.5px;padding:5px 9px;color:#355ab0}#chatStatus{font-size:13px;color:#576987}
-#follow strong{font-size:15px}#follow small{display:block;color:#61738c}
-#projectBar{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-bottom:14px}
-#projectBar button,#projectBar label,#projectBar select{font-size:13.5px;padding:6px 11px;max-width:100%}
-#projectBar small{color:#54677d}#links details{background:#edf4ff;border-radius:8px;padding:10px;margin:8px 0}
-#links summary{color:#21489f;overflow-wrap:anywhere}#links pre{white-space:pre-wrap;overflow-wrap:anywhere}
-@media(max-width:900px){main{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.editor{height:330px}}
+:root {
+  --bg: #f1f5f9;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text: #0f172a;
+  --muted: #64748b;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-soft: #eff6ff;
+  --green: #059669;
+  --green-soft: #ecfdf5;
+  --amber: #d97706;
+  --amber-soft: #fffbeb;
+  --red: #dc2626;
+  --red-soft: #fef2f2;
+  --sky: #0284c7;
+  --sky-soft: #f0f9ff;
+  --editor-bg: #0f172a;
+  --editor-gutter: #1e293b;
+  --radius: 12px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, "PingFang SC", sans-serif;
+  display: grid;
+  grid-template-columns: 272px 1fr;
+  min-height: 100vh;
+}
+[hidden] { display: none !important; }
+
+/* Sidebar */
+aside.sidebar {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow-y: auto;
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand-icon {
+  width: 34px; height: 34px; border-radius: 10px;
+  background: linear-gradient(135deg, #2563eb, #4f46e5);
+  color: #fff; font: 700 14px ui-monospace, monospace;
+  display: grid; place-items: center; box-shadow: 0 4px 12px #2563eb33;
+}
+.brand-title { font-size: 18px; font-weight: 700; letter-spacing: -.4px; }
+.brand-sub { font-size: 11.5px; color: var(--muted); display: block; }
+.mode-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--green-soft); color: var(--green);
+  border: 1px solid #a7f3d0; border-radius: 999px;
+  padding: 4px 10px; font-size: 12px; font-weight: 600;
+}
+.mode-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+
+.side-group h3 {
+  margin: 0 0 8px; font-size: 11.5px; text-transform: uppercase;
+  letter-spacing: .06em; color: var(--muted); font-weight: 700;
+}
+.side-select, .side-btn, .side-label {
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 11px; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: 500 13px/1.4 inherit;
+  cursor: pointer; transition: all .15s ease; text-align: left;
+}
+.side-btn + .side-btn, .side-label + .side-btn, .side-btn + .side-label { margin-top: 6px; }
+.side-btn:hover, .side-label:hover, .side-select:hover {
+  border-color: var(--primary); background: var(--primary-soft); color: var(--primary);
+}
+.side-btn:disabled { opacity: .45; cursor: not-allowed; }
+.side-btn .tag {
+  font-size: 11px; padding: 1px 6px; border-radius: 6px;
+  background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+}
+.export-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.export-grid .side-btn { justify-content: center; padding: 7px 6px; font-size: 12px; }
+
+#history {
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 10px; padding: 10px 12px;
+}
+#history header-row { display: flex; justify-content: space-between; align-items: center; }
+#history strong { font-size: 12.5px; }
+#history small { display: block; font-size: 11.5px; color: var(--muted); }
+#history button {
+  float: right; font-size: 11px; padding: 2px 7px; border-radius: 6px;
+  border: 1px solid var(--border); background: #fff; color: var(--muted); cursor: pointer;
+}
+#chart { display: flex; gap: 5px; margin-top: 8px; align-items: end; height: 52px; }
+#chart span { flex: 1; display: flex; flex-direction: column; align-items: center; max-width: 36px; font-size: 11px; color: var(--muted); }
+#chart em { width: 100%; display: block; background: #60a5fa; border-radius: 4px 4px 0 0; min-height: 4px; }
+#chart span:last-child em { background: var(--green); }
+
+/* Main Workspace */
+.workspace {
+  display: flex; flex-direction: column; min-width: 0; padding: 18px 24px 24px; gap: 14px;
+}
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.topbar h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.4px; }
+.topbar-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.top-actions { display: flex; align-items: center; gap: 10px; }
+#run {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff;
+  border: none; border-radius: 10px; padding: 10px 22px; font: 600 14px inherit;
+  cursor: pointer; box-shadow: 0 4px 12px #2563eb33; transition: transform .1s ease, box-shadow .15s;
+}
+#run:hover { transform: translateY(-1px); box-shadow: 0 6px 16px #2563eb44; }
+#run:disabled { opacity: .6; cursor: not-allowed; transform: none; }
+
+/* Dashboard KPIs & Pipeline */
+#dashboard { display: grid; gap: 10px; }
+.status-banner {
+  background: var(--green-soft); border: 1px solid #a7f3d0; color: #065f46;
+  border-radius: 10px; padding: 9px 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  font-size: 12.5px;
+}
+.status-banner.has-errors { background: var(--amber-soft); border-color: #fde68a; color: #92400e; }
+.pipe-chain { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-family: ui-monospace, monospace; font-size: 12px; }
+.pipe-chip {
+  background: #fff; border: 1px solid #cbd5e1; border-radius: 999px;
+  padding: 2px 9px; color: #1e293b; font-weight: 600;
+}
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.kpi {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 12px 15px; box-shadow: 0 1px 3px #0f172a08;
+}
+.kpi-top { display: flex; justify-content: space-between; align-items: baseline; }
+.kpi span { font-size: 12px; color: var(--muted); font-weight: 500; }
+.kpi strong { font-size: 24px; font-weight: 800; letter-spacing: -.6px; }
+.kpi-bar { height: 5px; background: #e2e8f0; border-radius: 999px; margin-top: 8px; overflow: hidden; }
+.kpi-bar i { display: block; height: 100%; border-radius: 999px; background: var(--primary); transition: width .35s ease; }
+.kpi.grade-A strong { color: var(--green); } .kpi.grade-A .kpi-bar i { background: var(--green); }
+.kpi.grade-B strong { color: var(--primary); } .kpi.grade-B .kpi-bar i { background: var(--primary); }
+.kpi.grade-C strong { color: var(--amber); } .kpi.grade-C .kpi-bar i { background: var(--amber); }
+.kpi.grade-D strong { color: var(--red); } .kpi.grade-D .kpi-bar i { background: var(--red); }
+
+/* Split Editor & Analysis Panels */
+main.split {
+  display: grid; grid-template-columns: 1.04fr 1fr; gap: 16px; flex: 1; min-height: 0;
+}
+.panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 2px 10px #0f172a0a; display: flex; flex-direction: column; overflow: hidden; min-width: 0;
+}
+.panel-head {
+  padding: 10px 16px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: var(--surface-2); min-height: 46px;
+}
+.editor-head {
+  background: #1e293b; border-bottom: 1px solid #334155; color: #e2e8f0;
+}
+.dots { display: flex; gap: 6px; margin-right: 8px; }
+.dots span { width: 10px; height: 10px; border-radius: 50%; display: block; }
+.dots .r { background: #ef4444; } .dots .y { background: #f59e0b; } .dots .g { background: #10b981; }
+.file-tab { display: flex; align-items: center; gap: 6px; font: 600 13px ui-monospace, monospace; }
+#active {
+  background: #0f172a; color: #e2e8f0; border: 1px solid #475569;
+  border-radius: 6px; padding: 3px 8px; font-size: 12px;
+}
+.editor-meta { font-size: 12px; color: #94a3b8; }
+
+.editor {
+  display: flex; background: var(--editor-bg); flex: 1; min-height: 430px; max-height: 62vh; padding: 14px 0;
+}
+#lines, textarea {
+  font: 13.5px/23px ui-monospace, SFMono-Regular, Menlo, monospace;
+  tab-size: 4; border: none; resize: none; margin: 0; padding: 0; background: none; outline: none;
+}
+#lines {
+  min-width: 52px; text-align: right; color: #64748b; padding: 0 12px 0 8px;
+  border-right: 1px solid #1e293b; overflow: hidden; user-select: none;
+}
+textarea { flex: 1; min-width: 0; color: #e2e8f0; padding: 0 16px; white-space: pre; }
+.editor-foot {
+  background: #1e293b; color: #94a3b8; padding: 8px 16px; font-size: 12px;
+  display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #334155;
+}
+
+/* Right Panel Tabs */
+.tabs { display: flex; gap: 4px; }
+.tab-btn {
+  border: none; background: transparent; padding: 6px 10px; border-radius: 8px;
+  font: 600 12.5px inherit; color: var(--muted); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+}
+.tab-btn:hover { background: #e2e8f066; color: var(--text); }
+.tab-btn.active { background: #fff; color: var(--primary); box-shadow: 0 1px 3px #0f172a14; }
+.badge-cnt {
+  font-size: 11px; padding: 1px 6px; border-radius: 999px;
+  background: #e2e8f0; color: #334155; font-weight: 700;
+}
+.tab-btn.active .badge-cnt { background: var(--primary-soft); color: var(--primary); }
+#mode { font-size: 12px; font-weight: 600; color: var(--primary); }
+
+.tab-body { padding: 16px 18px; overflow-y: auto; flex: 1; max-height: calc(62vh + 34px); }
+.delta-pill {
+  display: inline-block; background: var(--green-soft); color: var(--green);
+  border: 1px solid #a7f3d0; border-radius: 8px; padding: 4px 10px; font-size: 12.5px; font-weight: 600; margin-bottom: 10px;
+}
+.delta-pill:empty { display: none; }
+#gone {
+  font: 12.5px/1.6 ui-monospace, monospace; color: var(--green);
+  background: #f0fdf4; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; white-space: pre-wrap;
+}
+#gone:empty { display: none; }
+
+/* Issue Cards */
+.issue-wrap {
+  border: 1px solid var(--border); border-left: 4px solid var(--amber);
+  border-radius: 10px; background: #fff; margin-bottom: 10px; overflow: hidden;
+  transition: border-color .15s, box-shadow .15s;
+}
+.issue-wrap:hover { box-shadow: 0 3px 10px #0f172a0d; }
+.issue-wrap.error { border-left-color: var(--red); }
+.issue-wrap.info { border-left-color: var(--sky); }
+.issue-wrap.muted { opacity: .62; background: #f8fafc; }
+.issue-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 12px 4px;
+}
+.issue-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; font-weight: 700; }
+.sev-tag { padding: 1px 7px; border-radius: 999px; font-size: 11px; text-transform: uppercase; }
+.sev-tag.error { background: var(--red-soft); color: var(--red); }
+.sev-tag.warning { background: var(--amber-soft); color: var(--amber); }
+.sev-tag.info { background: var(--sky-soft); color: var(--sky); }
+.rule-tag { font-family: ui-monospace, monospace; color: #334155; }
+.loc-btn {
+  border: none; background: transparent; color: var(--primary); font: 600 12px ui-monospace, monospace;
+  cursor: pointer; padding: 2px 6px; border-radius: 5px;
+}
+.loc-btn:hover { background: var(--primary-soft); }
+.flag-toggle {
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
+  border-radius: 6px; padding: 2px 8px; font-size: 11.5px; cursor: pointer;
+}
+.flag-toggle:hover { border-color: var(--border-strong); color: var(--text); }
+.issue-body { padding: 2px 12px 10px; font-size: 13px; cursor: pointer; }
+.snippet {
+  display: block; font: 12.5px/1.5 ui-monospace, monospace;
+  background: #f1f5f9; color: #0f172a; border-radius: 6px; padding: 6px 9px; margin: 5px 0 7px;
+  overflow-x: auto; white-space: pre;
+}
+.issue-msg { color: #1e293b; font-weight: 500; }
+.issue-sug { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.note-form {
+  display: flex; gap: 6px; padding: 8px 12px; background: #f8fafc; border-top: 1px solid var(--border);
+}
+.note-form input {
+  flex: 1; min-width: 0; border: 1px solid var(--border-strong); border-radius: 6px; padding: 5px 8px; font-size: 12.5px;
+}
+.note-form button {
+  border: 1px solid var(--primary); background: var(--primary); color: #fff;
+  border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer;
+}
+
+/* Call Graph SVG & Table */
+.svg-wrap {
+  background: #f8fafc; border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px; overflow-x: auto; margin-bottom: 12px;
+}
+.cg-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.cg-table th, .cg-table td { border-bottom: 1px solid var(--border); padding: 7px 10px; text-align: left; }
+.cg-table th { color: var(--muted); font-weight: 600; background: var(--surface-2); }
+.cc-pill { padding: 1px 7px; border-radius: 999px; font-weight: 700; font-size: 11.5px; }
+.cc-ok { background: var(--green-soft); color: var(--green); }
+.cc-warn { background: var(--amber-soft); color: var(--amber); }
+
+/* Answer & Testgen block */
+#answer {
+  white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.65;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin: 0 0 12px;
+}
+#answer:empty { display: none; }
+#diff { margin: 10px 0; border: 1px solid var(--border); border-radius: 9px; padding: 8px 12px; background: var(--surface-2); }
+#diff summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--primary); }
+#diff pre { font: 12.5px/1.55 ui-monospace, monospace; padding: 8px; border-radius: 6px; margin: 6px 0; white-space: pre-wrap; }
+#before { background: var(--red-soft); color: #991b1b; }
+#after { background: var(--green-soft); color: #065f46; }
+#links details { background: var(--primary-soft); border: 1px solid #bfdbfe; border-radius: 9px; padding: 8px 12px; margin: 8px 0; }
+#links summary { cursor: pointer; font-weight: 600; color: #1e40af; font-size: 13px; }
+#links pre { font: 12.5px/1.5 ui-monospace, monospace; margin: 6px 0 0; white-space: pre-wrap; }
+
+/* Trace & Follow-up */
+.trace-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.trace-item {
+  display: flex; align-items: center; gap: 10px; padding: 7px 10px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+  font: 12.5px ui-monospace, monospace;
+}
+.trace-idx {
+  width: 22px; height: 22px; border-radius: 50%; background: var(--primary-soft);
+  color: var(--primary); font-weight: 700; display: grid; place-items: center; flex-shrink: 0;
+}
+#follow { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px; }
+#dialogue p { margin: 6px 0; font-size: 13px; padding: 8px 11px; border-radius: 8px; background: var(--surface-2); }
+#dialogue .question { background: var(--primary-soft); color: #1e3a8a; margin-left: 12%; }
+#prompts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+#prompts button { font-size: 12px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+#ask { display: flex; gap: 8px; margin-top: 8px; }
+#question { flex: 1; border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px 10px; font: inherit; }
+#send { background: var(--primary); color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+#chatStatus { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+@media (max-width: 1024px) {
+  body { grid-template-columns: 1fr; }
+  aside.sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+  main.split { grid-template-columns: 1fr; }
+  .kpis { grid-template-columns: repeat(2, 1fr); }
+}
 </style>
-<header><b><i>&lt;/&gt;</i>CodeLens</b><small>●　{{mode}} · 14 条 AST 规则 · 8 工具注册表</small></header>
-<nav><h1>Python 代码审查与测试生成工作台</h1><div><select id="task" aria-label="任务"><option value="review">代码审查 (review)</option><option value="testgen">生成测试 (testgen)</option><option value="explain">代码解释 (explain)</option><option value="refactor">重构建议 (refactor)</option></select> <button id="run">开始分析　→</button></div></nav>
-<div id="projectBar"><label>选择多个 .py 文件<input id="bundle" type="file" multiple accept=".py" hidden></label><button id="projectDemo">折扣计算示例</button><select id="active" aria-label="选择审查文件" hidden></select><small id="projectHint">最多 8 个文件，仅审查选中项，其他文件提供上下文。</small></div>
+</head>
+<body>
 
-<div id="dashboard" hidden>
-  <div class="kpis">
-    <div class="kpi" id="kpiOverall"><span>综合质量评分</span><strong>-</strong></div>
-    <div class="kpi" id="kpiSecurity"><span>安全性 (40%)</span><strong>-</strong></div>
-    <div class="kpi" id="kpiReliability"><span>可靠性 (40%)</span><strong>-</strong></div>
-    <div class="kpi" id="kpiMaintain"><span>可维护性 (20%)</span><strong>-</strong></div>
+<aside class="sidebar">
+  <div>
+    <div class="brand">
+      <div class="brand-icon">&lt;/&gt;</div>
+      <div>
+        <span class="brand-title">CodeLens</span>
+        <span class="brand-sub">Python 代码审查与测试 Agent</span>
+      </div>
+    </div>
+    <div style="margin-top:10px"><span class="mode-pill">{{mode}}</span></div>
   </div>
-  <div id="pipeline"><span id="pipeSteps">等待执行</span><span id="pipeMeta"></span></div>
-</div>
 
-<main><section><div class="bar"><span id="file">calculator.py</span><div><button id="sample">示例</button> <label>打开文件<input type="file" hidden id="pick" accept=".py,.txt"></label></div></div>
-<div class="editor"><pre id="lines" aria-hidden="true"></pre><textarea aria-label="Python 源码" id="code" spellcheck="false" wrap="off">def calculate(expression, history=[]):
+  <div class="side-group">
+    <h3>Agent 任务模式</h3>
+    <select id="task" class="side-select" aria-label="任务">
+      <option value="review">代码审查 (review)</option>
+      <option value="testgen">生成可执行测试 (testgen)</option>
+      <option value="explain">代码结构解释 (explain)</option>
+      <option value="refactor">安全重构建议 (refactor)</option>
+    </select>
+  </div>
+
+  <div class="side-group">
+    <h3>快捷示例与项目输入</h3>
+    <button id="sample" class="side-btn" type="button"><span>经典风险示例</span><span class="tag">3 问题</span></button>
+    <button id="sampleFull" class="side-btn" type="button"><span>多规则综合体检</span><span class="tag">6 规则</span></button>
+    <button id="projectDemo" class="side-btn" type="button"><span>跨文件折扣示例</span><span class="tag">2 文件</span></button>
+    <label class="side-label"><span>打开单个 .py 文件</span><span class="tag">本地</span><input id="pick" type="file" hidden accept=".py,.txt" /></label>
+    <label class="side-label"><span>选择多文件项目</span><span class="tag">2–8 文件</span><input id="bundle" type="file" multiple accept=".py" hidden /></label>
+    <div id="projectHint" style="font-size:11.5px;color:#64748b;margin-top:6px">14 条统一 AST 规则 · 8 工具注册表</div>
+  </div>
+
+  <div class="side-group">
+    <h3>导出标准化报告</h3>
+    <div class="export-grid">
+      <button id="exportHtml" class="side-btn" type="button" disabled>HTML 评分卡</button>
+      <button id="exportSarif" class="side-btn" type="button" disabled>SARIF 2.1</button>
+      <button id="exportMd" class="side-btn" type="button" disabled>Markdown</button>
+      <button id="export" class="side-btn" type="button" disabled>JSON 摘要</button>
+    </div>
+  </div>
+
+  <div id="history" hidden>
+    <button id="reset" type="button">清空</button>
+    <strong>复查问题趋势</strong>
+    <small id="stats"></small>
+    <div id="chart"></div>
+  </div>
+</aside>
+
+<div class="workspace">
+  <div class="topbar">
+    <div>
+      <h1>代码审查、调用图谱与测试生成控制台</h1>
+      <div class="topbar-sub">AST 静态证据 + 有界推理循环 + 三维质量评分 + 跨文件符号查证</div>
+    </div>
+    <div class="top-actions">
+      <button id="run" type="button">▶ 开始分析</button>
+    </div>
+  </div>
+
+  <div id="dashboard" hidden>
+    <div id="statusBanner" class="status-banner">
+      <div id="pipeSteps" class="pipe-chain"></div>
+      <span id="pipeMeta" style="font-weight:600"></span>
+    </div>
+    <div class="kpis">
+      <div class="kpi" id="kpiOverall"><div class="kpi-top"><span>综合质量评分</span><strong id="valOverall">-</strong></div><div class="kpi-bar"><i id="barOverall" style="width:0%"></i></div></div>
+      <div class="kpi" id="kpiSecurity"><div class="kpi-top"><span>安全性 (40%)</span><strong id="valSecurity">-</strong></div><div class="kpi-bar"><i id="barSecurity" style="width:0%"></i></div></div>
+      <div class="kpi" id="kpiReliability"><div class="kpi-top"><span>可靠性 (40%)</span><strong id="valReliability">-</strong></div><div class="kpi-bar"><i id="barReliability" style="width:0%"></i></div></div>
+      <div class="kpi" id="kpiMaintain"><div class="kpi-top"><span>可维护性 (20%)</span><strong id="valMaintain">-</strong></div><div class="kpi-bar"><i id="barMaintain" style="width:0%"></i></div></div>
+    </div>
+  </div>
+
+  <main class="split">
+    <section class="panel">
+      <div class="panel-head editor-head">
+        <div class="file-tab">
+          <div class="dots"><span class="r"></span><span class="y"></span><span class="g"></span></div>
+          <span id="file">calculator.py</span>
+          <select id="active" aria-label="选择审查文件" hidden></select>
+        </div>
+        <span class="editor-meta" id="count"></span>
+      </div>
+      <div class="editor">
+        <pre id="lines" aria-hidden="true"></pre>
+        <textarea aria-label="Python 源码" id="code" spellcheck="false" wrap="off">def calculate(expression, history=[]):
     try:
         result = eval(expression)
         history.append(result)
         return result
     except:
-        return None</textarea></div>
-<footer><span>Python　·　UTF-8</span><span id="count"></span></footer><div id="history" hidden><button id="reset">清空复查记录</button><strong>静态问题趋势</strong> <small id="stats"></small><div id="chart"></div><details id="diff" hidden><summary>查看源码改动</summary><pre id="before"></pre><pre id="after"></pre></details></div></section>
-<section><div class="bar"><span>分析结果 <span id="mode"></span></span><div class="export-group"><button id="exportHtml" disabled>HTML 报告</button><button id="exportSarif" disabled>SARIF</button><button id="exportMd" disabled>Markdown</button><button id="export" disabled>JSON 摘要</button></div></div><div id="out" aria-live="polite"><p id="answer"></p><div id="delta"></div><div id="links"></div><div id="gone"></div><div id="issues"></div><details id="graphPanel" class="drawer" hidden><summary id="graphSummary">AST 调用图与圈复杂度</summary><div id="graphBody"></div></details><details id="logs" class="drawer" hidden><summary>Agent 执行轨迹</summary><div id="trace"></div></details></div>
-<div id="follow" hidden>
-<strong>追问这次分析</strong>
-<small>会发送当前源码、分析结果和最近 3 轮问答。修改代码会清空对话。</small>
-<div id="dialogue" aria-live="polite"></div>
-<div id="prompts"><button type="button">举个出错的例子</button><button type="button">给出最小修改</button><button type="button">怎么验证修复？</button></div>
-<form id="ask"><input id="question" aria-label="追问当前代码" maxlength="600" placeholder="输入关于这段代码的问题" required autocomplete="off"><button id="send">追问</button></form>
-<div role="status" id="chatStatus"></div>
-</div></section></main>
-<script src="/review.js"></script></html>
+        return None</textarea>
+      </div>
+      <div class="editor-foot">
+        <span>Python 3.10+ · UTF-8 · 仅本机分析</span>
+        <span>点击右侧问题可精准定位源码行</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div class="tabs" role="tablist">
+          <button class="tab-btn active" data-tab="tabIssues" type="button">问题 <span class="badge-cnt" id="cntIssues">0</span></button>
+          <button class="tab-btn" data-tab="tabGraph" type="button">调用图 <span class="badge-cnt" id="cntNodes">0</span></button>
+          <button class="tab-btn" data-tab="tabSummary" type="button">结论与测试</button>
+          <button class="tab-btn" data-tab="tabTrace" type="button">执行轨迹</button>
+        </div>
+        <span id="mode">等待分析</span>
+      </div>
+
+      <div id="out" class="tab-body" aria-live="polite">
+        <div id="tabIssues" class="tab-pane">
+          <div id="delta" class="delta-pill"></div>
+          <div id="gone"></div>
+          <details id="diff" hidden>
+            <summary>查看本次源码改动 Diff</summary>
+            <pre id="before"></pre>
+            <pre id="after"></pre>
+          </details>
+          <div id="issues"></div>
+        </div>
+
+        <div id="tabGraph" class="tab-pane" hidden>
+          <div id="graphBody"><p style="color:#64748b">点击「开始分析」后自动提取 AST 调用关系图与圈复杂度指标。</p></div>
+        </div>
+
+        <div id="tabSummary" class="tab-pane" hidden>
+          <div id="answer">点击左上角「开始分析」查看审查结论、测试骨架或重构建议。</div>
+          <div id="links"></div>
+        </div>
+
+        <div id="tabTrace" class="tab-pane" hidden>
+          <details id="logs" open>
+            <summary style="cursor:pointer;font-weight:600;margin-bottom:8px">Agent 工具调用与事件时间线</summary>
+            <ul id="trace" class="trace-list"></ul>
+          </details>
+          <div id="follow" hidden>
+            <strong style="font-size:14px">针对本次审查多轮追问</strong>
+            <div style="font-size:12px;color:#64748b;margin-top:2px">在线模型会结合源码、原结论与最近 3 轮问答回复。</div>
+            <div id="dialogue" aria-live="polite"></div>
+            <div id="prompts"><button type="button">举个出错的例子</button><button type="button">给出最小修改</button><button type="button">怎么验证修复？</button></div>
+            <form id="ask"><input id="question" aria-label="追问当前代码" maxlength="600" placeholder="输入关于这段代码的问题" required autocomplete="off" /><button id="send" type="submit">追问</button></form>
+            <div role="status" id="chatStatus"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="/review.js"></script>
+</body>
+</html>
