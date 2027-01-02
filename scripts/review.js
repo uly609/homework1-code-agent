@@ -32,6 +32,12 @@ function edit() {
   $("question").disabled = false;
   report = null;
   $("export").disabled = true;
+  $("exportHtml").disabled = true;
+  $("exportSarif").disabled = true;
+  $("exportMd").disabled = true;
+  $("dashboard").hidden = true;
+  $("graphPanel").hidden = true;
+  $("graphBody").replaceChildren();
   const n = code.value.split("\n").length;
   $("lines").textContent = Array.from({ length: n }, (_, i) => i + 1).join(
     "\n",
@@ -209,6 +215,106 @@ $("export").onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
+function computeScorecard(issues) {
+  const secRules = new Set(["PY004", "PY009", "PY010"]);
+  const mntRules = new Set(["PY008", "PY011"]);
+  const pen = { error: 25, warning: 10, info: 4 };
+  let sp = 0, rp = 0, mp = 0;
+  for (const i of issues) {
+    const p = pen[i.severity] ?? 5;
+    if (secRules.has(i.rule_id)) sp += p;
+    else if (mntRules.has(i.rule_id)) mp += p;
+    else rp += p;
+  }
+  const security = Math.max(0, 100 - sp);
+  const reliability = Math.max(0, 100 - rp);
+  const maintainability = Math.max(0, 100 - mp);
+  const overall = Math.round((security * 0.4 + reliability * 0.4 + maintainability * 0.2) * 10) / 10;
+  const grade = overall >= 90 ? "A" : overall >= 75 ? "B" : overall >= 60 ? "C" : "D";
+  return { overall, grade, security, reliability, maintainability };
+}
+
+function renderDashboard(data) {
+  const card = computeScorecard(data.issues || []);
+  $("dashboard").hidden = false;
+  const kpiO = $("kpiOverall");
+  kpiO.className = "kpi grade-" + card.grade;
+  kpiO.querySelector("strong").textContent = card.overall.toFixed(1) + " (" + card.grade + ")";
+  $("kpiSecurity").querySelector("strong").textContent = card.security;
+  $("kpiReliability").querySelector("strong").textContent = card.reliability;
+  $("kpiMaintain").querySelector("strong").textContent = card.maintainability;
+  const steps = (data.trace || [])
+    .map((t) => (t.detail && t.detail.tool ? t.detail.tool : t.event))
+    .slice(0, 8)
+    .join(" → ");
+  $("pipeSteps").textContent = "执行链路：" + (steps || "analyze_python");
+  $("pipeMeta").textContent =
+    "任务 " + data.task + " · 工具调用 " + (data.tool_results || []).length + " 次 · 问题 " + (data.issues || []).length + " 项";
+}
+
+async function loadCallGraph(src, version) {
+  try {
+    const resp = await fetch("/call-graph", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: src }),
+    });
+    if (!resp.ok || version !== revision) return;
+    const g = await resp.json();
+    if (version !== revision) return;
+    const body = $("graphBody");
+    body.replaceChildren();
+    $("graphSummary").textContent =
+      "AST 调用图与圈复杂度（" + (g.nodes || []).length + " 个函数 · " + (g.internal_edge_count || 0) + " 条内部调用边）";
+    if (g.nodes && g.nodes.length) {
+      const tbl = element("table", "", "cg-table");
+      const head = document.createElement("tr");
+      ["函数/方法", "行号", "行数", "圈复杂度 (CC)", "最大嵌套"].forEach((h) => head.append(element("th", h)));
+      tbl.append(head);
+      for (const n of g.nodes) {
+        const tr = document.createElement("tr");
+        [n.name, "L" + n.line, String(n.lines), String(n.complexity), String(n.max_depth)].forEach((v) =>
+          tr.append(element("td", v)),
+        );
+        tbl.append(tr);
+      }
+      body.append(tbl);
+    }
+    const edgeLines = (g.edges || []).slice(0, 20).map((e) => (e.internal ? "[内部] " : "[外部] ") + e.caller + " -> " + e.callee + " (L" + e.line + ")");
+    if (edgeLines.length) {
+      body.append(element("pre", edgeLines.join("\n"), "cg-edges"));
+    }
+    $("graphPanel").hidden = false;
+  } catch {
+    /* ignore syntax error for call-graph */
+  }
+}
+
+async function downloadServerExport(fmt, ext) {
+  const resp = await fetch("/export", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      code: code.value,
+      task: $("task").value,
+      format: fmt,
+      filename: $("file").textContent || "input.py",
+    }),
+  });
+  if (!resp.ok) return alert("导出失败，请先确认源码有效。");
+  const text = await resp.text();
+  const mime = fmt === "html" ? "text/html" : fmt === "sarif" ? "application/json" : "text/markdown";
+  const blob = new Blob([text], { type: mime });
+  const a = element("a", "");
+  a.href = URL.createObjectURL(blob);
+  a.download = "CodeLens-report." + ext;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$("exportHtml").onclick = () => downloadServerExport("html", "html");
+$("exportSarif").onclick = () => downloadServerExport("sarif", "sarif");
+$("exportMd").onclick = () => downloadServerExport("markdown", "md");
+
 $("run").onclick = async () => {
   edit();
   const version = revision;
@@ -253,6 +359,11 @@ $("run").onclick = async () => {
       report = { items: data.issues, gone: compare(data.issues, lines) };
       $("export").disabled = false;
     }
+    $("exportHtml").disabled = false;
+    $("exportSarif").disabled = false;
+    $("exportMd").disabled = false;
+    renderDashboard(data);
+    loadCallGraph(code.value, version);
     data.issues.slice(0, 100).forEach((item) => card(item, lines));
     if (data.issues.length > 100)
       $("issues").append("仅展示前 100 项，统计包含全部。");

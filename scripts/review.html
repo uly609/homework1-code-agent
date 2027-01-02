@@ -1,55 +1,89 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CodeLens · Python 代码审查</title>
+<title>CodeLens · Python 代码审查工作台</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;max-width:1480px;padding:0 5vw;background:#f4f6f9;color:#17243a;font:15px/1.65 system-ui,sans-serif}
-header,nav,.bar,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{height:80px;border-bottom:1px solid #dae1ea}b{font-size:20px;letter-spacing:-.6px}i{font:700 16px monospace;background:#254edb;color:white;border-radius:9px;padding:8px;margin-right:10px}
-small,summary,footer{font-size:13px;color:#627188}small{color:#157159}h1{font-size:30px;letter-spacing:-1px;margin:0}nav{margin:32px 0 20px}button,label,select{cursor:pointer;border:1px solid #dae1ea;border-radius:8px;background:white;padding:9px 14px;font:inherit;color:inherit}button:hover,label:hover{border-color:#315adb}button:disabled{opacity:.55}#run{background:#254edb;color:white;border-color:#254edb;font-weight:600;padding-inline:24px}
-main{display:grid;grid-template-columns:1.12fr 1fr;gap:20px}section{overflow:hidden;background:white;border:1px solid #dfe4ec;border-radius:15px;box-shadow:0 4px 15px #18306006}.bar,footer{padding:15px 20px}.bar{min-height:66px;border-bottom:1px solid #e6eaf1;font-weight:600}.bar button,.bar label{font-size:13px;padding:5px 10px}
-.editor{display:flex;background:#142036;height:clamp(360px,54vh,720px);padding:18px 0}textarea,#lines{font:14px/24px ui-monospace,monospace;tab-size:4;border:none;resize:none;margin:0;padding:0;background:none;color:#dce9ff;outline:none}textarea{flex:1;min-width:0;padding:0 14px;white-space:pre}#lines{overflow:hidden;text-align:right;color:#8497b7;padding:0 12px;border-right:1px solid #344159;min-width:48px}
-#out{padding:18px 22px;overflow:auto;max-height:calc(clamp(360px,54vh,720px) + 52px)}#answer{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 15px}.issue{text-align:left;display:block;width:100%;margin:12px 0;padding:14px;font-size:14px}.issue strong{color:#ac5806;font:600 13px monospace;display:block;margin-bottom:6px}.error strong{color:#c3283b}.issue span{color:#60728a;display:block;margin-top:4px}summary{cursor:pointer}#trace{color:#536681;font:13px/2 monospace;white-space:pre-wrap}#mode{color:#355ccd;font-size:13px}#file{max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(max-width:850px){main{grid-template-columns:1fr}.editor{height:330px}header{height:auto;padding:15px 0}nav{margin:20px 0}}
-
-main{align-items:start}.bar{gap:6px}.bar button{font-weight:500}
+*{box-sizing:border-box}body{margin:auto;max-width:1480px;padding:0 4vw 36px;background:#f4f6f9;color:#17243a;font:15px/1.6 system-ui,sans-serif}
+header,nav,.bar,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{height:72px;border-bottom:1px solid #dae1ea}b{font-size:20px;letter-spacing:-.5px}
+i{font:700 15px monospace;background:#254edb;color:white;border-radius:9px;padding:7px 9px;margin-right:10px}
+small,summary,footer{font-size:13px;color:#627188}small{color:#157159}
+h1{font-size:26px;letter-spacing:-.6px;margin:0}nav{margin:20px 0 14px}
+button,label,select{cursor:pointer;border:1px solid #dae1ea;border-radius:8px;background:white;padding:8px 13px;font:inherit;color:inherit}
+button:hover,label:hover{border-color:#315adb}button:disabled{opacity:.55;cursor:not-allowed}
+#run{background:#254edb;color:white;border-color:#254edb;font-weight:600;padding-inline:22px}
+#dashboard{margin:0 0 16px;display:grid;gap:12px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpi{background:white;border:1px solid #dfe4ec;border-radius:12px;padding:12px 16px;box-shadow:0 2px 8px #18306008}
+.kpi span{display:block;font-size:12px;color:#64748b;margin-bottom:2px}
+.kpi strong{font-size:24px;letter-spacing:-.5px;color:#0f172a}
+.kpi.grade-A strong{color:#0b7a53}.kpi.grade-B strong{color:#1d4ed8}.kpi.grade-C strong{color:#b45309}.kpi.grade-D strong{color:#b91c1c}
+#pipeline{background:#eef4ff;border:1px solid #cfe0ff;border-radius:10px;padding:8px 14px;font:13px/1.6 ui-monospace,monospace;color:#1e3a8a;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+main{display:grid;grid-template-columns:1.08fr 1fr;gap:18px;align-items:start}
+main>section{min-width:0;overflow:hidden;background:white;border:1px solid #dfe4ec;border-radius:14px;box-shadow:0 4px 15px #18306006}
+.bar,footer{padding:12px 18px}.bar{min-height:58px;border-bottom:1px solid #e6eaf1;font-weight:600;gap:6px}
+.bar button,.bar label{font-size:12.5px;padding:5px 9px;font-weight:500}
+.export-group{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.editor{display:flex;background:#142036;height:clamp(360px,52vh,680px);padding:16px 0}
+textarea,#lines{font:14px/24px ui-monospace,monospace;tab-size:4;border:none;resize:none;margin:0;padding:0;background:none;color:#dce9ff;outline:none}
+textarea{flex:1;min-width:0;padding:0 14px;white-space:pre}#lines{overflow:hidden;text-align:right;color:#8497b7;padding:0 12px;border-right:1px solid #344159;min-width:46px}
+#out{padding:16px 20px;overflow:auto;max-height:calc(clamp(360px,52vh,680px) + 54px)}
+#answer{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 12px;font-size:14px}
+.issue{text-align:left;display:block;width:100%;margin:10px 0 6px;padding:12px 14px;font-size:14px;overflow-wrap:anywhere}
+.issue strong{color:#ac5806;font:600 13px monospace;display:block;margin-bottom:5px}
+.error strong{color:#c3283b}.info strong{color:#0369a1}
+.issue span{color:#60728a;display:block;margin-top:4px}
+summary{cursor:pointer;font-weight:600;color:#1e3a8a}
+#trace{color:#536681;font:12.5px/1.9 monospace;white-space:pre-wrap;margin-top:6px}
+#mode{color:#355ccd;font-size:12.5px;font-weight:600}#file{max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drawer{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;margin:10px 0}
+.cg-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+.cg-table th,.cg-table td{border-bottom:1px solid #e2e8f0;padding:5px 8px;text-align:left}
+.cg-edges{font:12.5px/1.7 ui-monospace,monospace;color:#334155;margin:8px 0 0;white-space:pre-wrap}
 #history{padding:14px 20px;background:#f8fafc;border-top:1px solid #dde4ee}
 #chart{display:flex;gap:5px;margin-top:8px;align-items:end;height:60px}
 #chart span{flex:1;display:flex;flex-direction:column;max-width:50px;font-size:12px;text-align:center}
 #chart em{display:block;background:#5477ea;border-radius:4px 4px 0 0;min-height:3px}
 #chart span:last-child em{background:#0a8976}
-#delta{font-size:14px;color:#136b61}
-#diff{margin:10px 0}#diff pre,.snippet{white-space:pre-wrap;overflow-wrap:anywhere;display:block;font:13px/1.6 monospace;background:#edf3fa;border-radius:6px;padding:8px;margin:6px 0}
+#delta{font-size:13.5px;color:#136b61;margin-bottom:6px}
+#diff{margin:10px 0}#diff pre,.snippet{white-space:pre-wrap;overflow-wrap:anywhere;display:block;font:13px/1.55 monospace;background:#edf3fa;border-radius:6px;padding:7px 9px;margin:5px 0}
 #before{background:#fff0ed!important;color:#9e3027}#after{background:#e2f6ed!important;color:#0b6342}
-.note{display:flex;gap:6px;align-items:center;margin:0 0 14px}
-.note input{min-width:0;flex:1;padding:8px;border:1px solid #ced7e3;border-radius:6px}
-.note button{font-size:13px;padding:5px 9px;color:#445680}
-.issue{margin-bottom:6px;overflow-wrap:anywhere}.muted{background:#f6f8fc;color:#536480}
-#gone{font-size:14px;color:#326f69;white-space:pre-wrap;overflow-wrap:anywhere}
-#issues{margin-bottom:12px}#history button{font-size:12px;padding:3px 7px;float:right}
+.note{display:flex;gap:6px;align-items:center;margin:0 0 12px}
+.note input{min-width:0;flex:1;padding:7px 9px;border:1px solid #ced7e3;border-radius:6px;font-size:13px}
+.note button{font-size:12.5px;padding:5px 9px;color:#445680}
+.muted{background:#f6f8fc;color:#536480}
+#gone{font-size:13.5px;color:#326f69;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:8px}
+#issues{margin-bottom:10px}#history button{font-size:12px;padding:3px 7px;float:right}
 [hidden]{display:none!important}#answer:empty{margin:0}
-@media(max-width:520px){#file{max-width:43%}.bar{padding:10px}.bar button,.bar label{padding:5px}}
-
-#follow {border-top:1px solid #e2e8f0;padding:16px 20px;background:#f8faff}
-#dialogue{max-height:300px;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}
+#follow{border-top:1px solid #e2e8f0;padding:14px 18px;background:#f8faff}
+#dialogue{max-height:260px;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}
 #dialogue p{margin:8px 0 12px;font-size:14px}
 #dialogue .question{background:#e5efff;color:#204b9e;border-radius:10px;padding:8px 12px;margin-left:8%}
 #ask{display:flex;gap:8px;margin-top:10px}
-#question{min-width:0;flex:1;border:1px solid #cbd6e8;border-radius:8px;padding:10px;font:inherit}
-#ask button{background:#254edb;color:white}
-#prompts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-#prompts button{font-size:13px;padding:5px 9px;color:#355ab0}
-#chatStatus{font-size:13px;color:#576987}
-#follow strong{font-size:15px}
-#follow small{display:block;color:#61738c}
-main>section{min-width:0}
-
-#projectBar{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-bottom:15px}
-#projectBar button,#projectBar label,#projectBar select{font-size:14px;padding:6px 12px;max-width:100%}
+#question{min-width:0;flex:1;border:1px solid #cbd6e8;border-radius:8px;padding:9px;font:inherit}
+#ask button{background:#254edb;color:white}#prompts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#prompts button{font-size:12.5px;padding:5px 9px;color:#355ab0}#chatStatus{font-size:13px;color:#576987}
+#follow strong{font-size:15px}#follow small{display:block;color:#61738c}
+#projectBar{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-bottom:14px}
+#projectBar button,#projectBar label,#projectBar select{font-size:13.5px;padding:6px 11px;max-width:100%}
 #projectBar small{color:#54677d}#links details{background:#edf4ff;border-radius:8px;padding:10px;margin:8px 0}
 #links summary{color:#21489f;overflow-wrap:anywhere}#links pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:900px){main{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.editor{height:330px}}
 </style>
-<header><b><i>&lt;/&gt;</i>CodeLens</b><small>●　{{mode}}</small></header>
-<nav><h1>Python 代码审查</h1><div><select id="task" aria-label="任务"><option value="review">代码审查</option><option value="explain">代码解释</option><option value="refactor">重构建议</option></select> <button id="run">开始分析　→</button></div></nav>
-<div id="projectBar"><label>选择多个 .py 文件<input id="bundle" type="file" multiple accept=".py" hidden></label><button id="projectDemo">折扣计算示例</button><select id="active" aria-label="选择审查文件" hidden></select><small id="projectHint">最多 8 个文件，仅审查选中项，其他文件提供上下文。</small></div><main><section><div class="bar"><span id="file">calculator.py</span><div><button id="sample">示例</button> <label>打开文件<input type="file" hidden id="pick" accept=".py,.txt"></label></div></div>
+<header><b><i>&lt;/&gt;</i>CodeLens</b><small>●　{{mode}} · 14 条 AST 规则 · 8 工具注册表</small></header>
+<nav><h1>Python 代码审查与测试生成工作台</h1><div><select id="task" aria-label="任务"><option value="review">代码审查 (review)</option><option value="testgen">生成测试 (testgen)</option><option value="explain">代码解释 (explain)</option><option value="refactor">重构建议 (refactor)</option></select> <button id="run">开始分析　→</button></div></nav>
+<div id="projectBar"><label>选择多个 .py 文件<input id="bundle" type="file" multiple accept=".py" hidden></label><button id="projectDemo">折扣计算示例</button><select id="active" aria-label="选择审查文件" hidden></select><small id="projectHint">最多 8 个文件，仅审查选中项，其他文件提供上下文。</small></div>
+
+<div id="dashboard" hidden>
+  <div class="kpis">
+    <div class="kpi" id="kpiOverall"><span>综合质量评分</span><strong>-</strong></div>
+    <div class="kpi" id="kpiSecurity"><span>安全性 (40%)</span><strong>-</strong></div>
+    <div class="kpi" id="kpiReliability"><span>可靠性 (40%)</span><strong>-</strong></div>
+    <div class="kpi" id="kpiMaintain"><span>可维护性 (20%)</span><strong>-</strong></div>
+  </div>
+  <div id="pipeline"><span id="pipeSteps">等待执行</span><span id="pipeMeta"></span></div>
+</div>
+
+<main><section><div class="bar"><span id="file">calculator.py</span><div><button id="sample">示例</button> <label>打开文件<input type="file" hidden id="pick" accept=".py,.txt"></label></div></div>
 <div class="editor"><pre id="lines" aria-hidden="true"></pre><textarea aria-label="Python 源码" id="code" spellcheck="false" wrap="off">def calculate(expression, history=[]):
     try:
         result = eval(expression)
@@ -58,7 +92,7 @@ main>section{min-width:0}
     except:
         return None</textarea></div>
 <footer><span>Python　·　UTF-8</span><span id="count"></span></footer><div id="history" hidden><button id="reset">清空复查记录</button><strong>静态问题趋势</strong> <small id="stats"></small><div id="chart"></div><details id="diff" hidden><summary>查看源码改动</summary><pre id="before"></pre><pre id="after"></pre></details></div></section>
-<section><div class="bar">分析结果 <span id="mode"></span><button id="export" disabled>导出摘要</button></div><div id="out" aria-live="polite"><p id="answer"></p><div id="delta" style="color:#206056;font-size:14px"></div><div id="links"></div><div id="gone"></div><div id="issues"></div><details id="logs"><summary>查看执行轨迹</summary><div id="trace"></div></details></div>
+<section><div class="bar"><span>分析结果 <span id="mode"></span></span><div class="export-group"><button id="exportHtml" disabled>HTML 报告</button><button id="exportSarif" disabled>SARIF</button><button id="exportMd" disabled>Markdown</button><button id="export" disabled>JSON 摘要</button></div></div><div id="out" aria-live="polite"><p id="answer"></p><div id="delta"></div><div id="links"></div><div id="gone"></div><div id="issues"></div><details id="graphPanel" class="drawer" hidden><summary id="graphSummary">AST 调用图与圈复杂度</summary><div id="graphBody"></div></details><details id="logs" class="drawer" hidden><summary>Agent 执行轨迹</summary><div id="trace"></div></details></div>
 <div id="follow" hidden>
 <strong>追问这次分析</strong>
 <small>会发送当前源码、分析结果和最近 3 轮问答。修改代码会清空对话。</small>

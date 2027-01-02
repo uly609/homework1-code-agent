@@ -1,6 +1,6 @@
 # CodeLens · Python 代码审查助手
 
-[![CI](https://github.com/uly609/homework1-code-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/uly609/homework1-code-agent/actions/workflows/ci.yml) · [▶ 22 秒实操演示视频（实时审查 + 复查 + 多文件 + HTML 评分卡）](demo-codelens.mp4)
+[![CI](https://github.com/uly609/homework1-code-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/uly609/homework1-code-agent/actions/workflows/ci.yml) · [▶ 19 秒实操演示视频（评分卡 + 调用图 + 复查 + testgen + 多文件）](demo-codelens.mp4)
 
 在编辑器里修改 Python 源码并重新检查，逐条对比新增、仍存在和已消除的问题，点击卡片直接定位行号。默认跑本地 14 条 AST 静态规则与 8 工具注册表（`read_source`、`analyze_python`、`search_source`、`find_symbol`、`build_call_graph`、`check_complexity`、`run_doctest`、`generate_unit_tests`），支持导出 Markdown / SARIF 2.1.0 / HTML 报告，也支持通过本机 Codex CLI、Antigravity CLI 或 OpenAI 兼容接口做多轮推理与追问。
 
@@ -139,4 +139,4 @@ def report(rows):
 - `homework1/homework1-code-agent.zip`：10 月 7 日的初版归档，当前版本以仓库源码为准
 - `registration-page`：第一次课后练习，与 CodeLens 无关
 
-[实操演示（22 秒）](demo-codelens.mp4) · [设计文档](docs/homework1-design.md) · [架构与 API](docs/architecture-and-api.md) · [基准评测](docs/benchmark.md) · [踩坑与实测复盘](docs/eval-notes.md) · [复查演示](demo-recheck.mp4) · [追问演示](demo-followup.mp4)
+[实操演示（19 秒）](demo-codelens.mp4) · [设计文档](docs/homework1-design.md) · [架构与 API](docs/architecture-and-api.md) · [基准评测](docs/benchmark.md) · [踩坑与实测复盘](docs/eval-notes.md) · [复查演示](demo-recheck.mp4) · [追问演示](demo-followup.mp4)
